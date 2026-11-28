@@ -1,3 +1,4 @@
+import { getPublicOrigin } from "@/lib/api";
 import { exchangeCodeForTokens } from "@/lib/gmail";
 
 /** GET /api/gmail/callback — handles Google OAuth2 redirect */
@@ -5,7 +6,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
-  const origin = url.origin;
+  const origin = getPublicOrigin(req);
 
   if (error || !code) {
     return Response.redirect(`${origin}/?gmail_error=${encodeURIComponent(error || "Missing authorization code")}`, 302);

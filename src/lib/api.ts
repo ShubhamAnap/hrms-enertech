@@ -43,3 +43,19 @@ export async function readJson<T = Record<string, unknown>>(req: Request): Promi
 export function str(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : fallback;
 }
+
+/** Resolves the public browser origin behind reverse proxies (Coolify/Traefik) instead of 0.0.0.0:3000. */
+export function getPublicOrigin(req: Request): string {
+  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = fwdHost || req.headers.get("host")?.split(",")[0]?.trim();
+  if (host && !host.startsWith("0.0.0.0")) {
+    const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const proto = fwdProto || (host.includes("localhost") || host.startsWith("127.") ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+  if (process.env.NEXT_PUBLIC_APP_URL) {
+    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  }
+  const urlOrigin = new URL(req.url).origin;
+  return urlOrigin.includes("0.0.0.0") ? "http://localhost:3000" : urlOrigin;
+}

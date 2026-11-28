@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
-import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
+import { ApiError, getPublicOrigin, handle, json, readJson, requireAuth, str } from "@/lib/api";
 import { sendViaGmail } from "@/lib/gmail";
 import { DEFAULT_EMAIL_TEMPLATES, interpolateTemplate } from "@/lib/templates";
 
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: Params) {
     const googleFormId = str(body.googleFormId).trim();
     const testId = str(body.testId).trim();
     const jobId = str(body.jobId).trim() || candidate.applications[0]?.jobId || null;
-    const origin = new URL(req.url).origin;
+    const origin = getPublicOrigin(req);
 
     const setting = await db.workspaceSetting.findUnique({ where: { id: "default" } });
 

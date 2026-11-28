@@ -1,12 +1,12 @@
 import { db } from "@/lib/db";
-import { handle, json, requireAuth } from "@/lib/api";
+import { getPublicOrigin, handle, json, requireAuth } from "@/lib/api";
 import { getGoogleOAuthConfig } from "@/lib/gmail";
 
 /** GET /api/gmail/status — check Google OAuth configuration & connected Gmail account */
 export async function GET(req: Request) {
   return handle(async () => {
     await requireAuth(req);
-    const origin = new URL(req.url).origin;
+    const origin = getPublicOrigin(req);
     const [oauth, account, recentLogs] = await Promise.all([
       getGoogleOAuthConfig(origin),
       db.gmailAccount.findFirst({
