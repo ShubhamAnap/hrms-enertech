@@ -71,7 +71,7 @@ export default function PrintTestPaperPage() {
       <div className="print-sheet mx-auto max-w-4xl rounded-xl border bg-white p-8 shadow-sm text-slate-900">
         <div className="flex items-start justify-between border-b-2 border-[#0A2463] pb-4">
           <div className="flex items-center gap-3">
-            <img src="/api/settings/logo" alt="Enertech" className="h-12 w-12 object-contain" />
+            <img src="/api/settings/logo" alt="EnerTech" className="h-12 w-auto max-w-[200px] object-contain" />
             <div>
               <h1 className="text-lg font-bold text-[#0A2463]">{company?.companyName || "Enertech"}</h1>
               <p className="text-xs text-slate-500">{test.roleTag ? `Department / Role: ${test.roleTag}` : "Technical & Aptitude Assessment"}</p>

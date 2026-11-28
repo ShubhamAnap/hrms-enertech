@@ -143,7 +143,7 @@ export default function PublicAptitudeTestPage() {
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-sky-50/60 via-background to-background px-4 py-10">
         <div className="w-full max-w-xl rounded-2xl border bg-card p-8 shadow-sm space-y-5">
           <div className="flex items-center gap-3">
-            <img src="/api/settings/logo" alt="Enertech" className="h-11 w-11 rounded object-contain" />
+            <img src="/api/settings/logo" alt="EnerTech" className="h-12 w-auto max-w-[190px] object-contain" />
             <div>
               <p className="text-xs font-medium uppercase tracking-wider text-primary">
                 {test.company?.companyName || "Enertech"} Assessment Portal
@@ -179,7 +179,7 @@ export default function PublicAptitudeTestPage() {
       <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/api/settings/logo" alt="Enertech" className="h-8 w-8 shrink-0 rounded object-contain" />
+            <img src="/api/settings/logo" alt="EnerTech" className="h-8 w-auto max-w-[140px] shrink-0 object-contain" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">{test.title}</p>
               <p className="truncate text-xs text-muted-foreground">{test.candidate.name}</p>

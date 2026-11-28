@@ -82,7 +82,7 @@ export function SubmissionDetailDialog({
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2">
-                <img src="/api/settings/logo" alt="Enertech" className="h-7 w-7 rounded object-contain" />
+                <img src="/api/settings/logo" alt="EnerTech" className="h-8 w-auto max-w-[140px] object-contain" />
                 {sub?.title || "Enertech Form Output"}
               </span>
               {sub && (

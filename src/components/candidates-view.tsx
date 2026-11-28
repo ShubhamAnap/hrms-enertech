@@ -796,7 +796,7 @@ export function CandidateDetailView({
                 <div key={s.id} className="rounded-xl border border-blue-100 bg-blue-50/20 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
                     <div className="flex items-center gap-2">
-                      <img src="/api/settings/logo" alt="Enertech" className="h-6 w-6 rounded object-contain" />
+                      <img src="/api/settings/logo" alt="EnerTech" className="h-7 w-auto max-w-[120px] object-contain" />
                       <div>
                         <p className="font-semibold text-sm">{s.title}</p>
                         <p className="text-xs text-muted-foreground">Submitted {formatDateTime(s.submittedAt)}</p>
@@ -879,7 +879,7 @@ export function CandidateDetailView({
                   <div key={s.id} className="rounded-xl border border-blue-100 bg-blue-50/20 p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
                       <div className="flex items-center gap-2">
-                        <img src="/api/settings/logo" alt="Enertech" className="h-6 w-6 rounded object-contain" />
+                        <img src="/api/settings/logo" alt="EnerTech" className="h-7 w-auto max-w-[120px] object-contain" />
                         <div>
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-semibold">{s.title}</p>

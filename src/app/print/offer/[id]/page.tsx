@@ -64,7 +64,7 @@ export default function PrintOfferLetterPage() {
         {/* Letterhead */}
         <div className="flex items-center justify-between border-b-2 border-slate-800 pb-4">
           <div className="flex items-center gap-3">
-            <img src="/api/settings/logo" alt="Enertech" className="h-14 w-14 object-contain" />
+            <img src="/api/settings/logo" alt="EnerTech" className="h-14 w-auto max-w-[220px] object-contain" />
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">{company?.companyName || "Enertech"}</h1>
               <p className="text-xs text-slate-600">{company?.address || "Pune, Maharashtra, India"}</p>

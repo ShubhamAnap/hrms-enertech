@@ -51,7 +51,7 @@ export function SignupView({
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-sky-100/40 via-background to-background px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <img src="/api/settings/logo" alt="Enertech logo" className="mb-4 h-16 w-16 rounded-xl object-contain drop-shadow-md" />
+          <img src="/api/settings/logo" alt="EnerTech" className="mb-3 h-16 w-auto max-w-[260px] object-contain" />
           <h1 className="text-2xl font-bold tracking-tight">{APP_NAME}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{APP_TAGLINE}</p>
           <p className="brand-gradient-text mt-0.5 text-xs font-medium uppercase tracking-wider">{APP_BY}</p>

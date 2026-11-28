@@ -679,8 +679,8 @@ export function SettingsView({
             <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-muted/30 p-4">
               <img
                 src={`/api/settings/logo?v=${logoVersion}`}
-                alt="Enertech Logo"
-                className="h-16 w-16 rounded-lg border bg-white p-1 object-contain"
+                alt="EnerTech Logo"
+                className="h-16 w-auto max-w-[240px] rounded-lg border bg-white px-3 py-1.5 object-contain"
               />
               <div className="space-y-2">
                 <p className="text-sm font-medium">Upload Official Enertech Logo (PNG / SVG / JPG)</p>

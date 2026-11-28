@@ -29,10 +29,10 @@ export const metadata: Metadata = {
   authors: [{ name: "Enertech HR Department", url: "https://enertechups.com" }],
   icons: {
     icon: [
-      { url: "/enertech-logo.svg", type: "image/svg+xml" },
+      { url: "/enertech-icon.png", type: "image/png" },
       { url: "/favicon.ico", sizes: "48x48" },
     ],
-    apple: "/enertech-logo.svg",
+    apple: "/enertech-icon.png",
   },
   openGraph: {
     title: "Enertech HR OS",

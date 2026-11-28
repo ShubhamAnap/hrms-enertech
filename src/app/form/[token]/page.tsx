@@ -128,7 +128,7 @@ export default function PublicCandidateFormPage() {
       <div className="mx-auto max-w-4xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-5 shadow-sm border-t-4 border-t-[#0A2463]">
           <div className="flex items-center gap-3">
-            <img src="/api/settings/logo" alt={companyName} className="h-11 w-11 rounded object-contain" />
+            <img src="/api/settings/logo" alt={companyName} className="h-12 w-auto max-w-[190px] object-contain" />
             <div>
               <h1 className="text-lg font-bold text-[#0A2463]">{companyName} — Candidate Information Form</h1>
               <p className="text-xs text-muted-foreground">

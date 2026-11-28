@@ -63,13 +63,14 @@ function SidebarContent({
     <div className="flex h-full flex-col">
       {/* Brand */}
       <button
-        className="flex items-center gap-3 px-5 pb-6 pt-6 text-left text-sidebar-foreground"
+        className="flex flex-col items-start gap-1.5 px-4 pb-5 pt-5 text-left text-sidebar-foreground"
         onClick={() => onNavigate({ view: "dashboard" })}
       >
-        <img src="/api/settings/logo" alt="Enertech" className="h-9 w-9 rounded-lg bg-white/95 p-0.5 object-contain" />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-bold tracking-tight">{APP_NAME}</span>
-          <span className="block truncate text-[10px] leading-tight text-muted-foreground">{APP_TAGLINE}</span>
+        <div className="flex w-full items-center justify-center rounded-xl bg-white px-3 py-2 shadow-sm">
+          <img src="/api/settings/logo" alt="EnerTech" className="h-10 w-auto max-w-full object-contain" />
+        </div>
+        <span className="px-1 text-[11px] font-medium tracking-wide text-blue-100/80">
+          {APP_NAME} · {APP_TAGLINE}
         </span>
       </button>
 
@@ -163,8 +164,7 @@ export function AppShell({
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card px-4 lg:hidden">
         <div className="flex items-center gap-2">
-          <img src="/api/settings/logo" alt="Enertech" className="h-7 w-7 rounded object-contain" />
-          <span className="text-sm font-bold tracking-tight">{APP_NAME}</span>
+          <img src="/api/settings/logo" alt="EnerTech" className="h-8 w-auto max-w-[140px] object-contain" />
         </div>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>

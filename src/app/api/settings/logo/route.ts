@@ -31,10 +31,10 @@ export async function GET() {
         });
       }
     }
-    const fallback = await fs.readFile(path.join(process.cwd(), "public", "enertech-logo.svg"));
+    const fallback = await fs.readFile(path.join(process.cwd(), "public", "enertech-logo.png"));
     return new Response(new Uint8Array(fallback), {
       headers: {
-        "Content-Type": "image/svg+xml",
+        "Content-Type": "image/png",
         "Cache-Control": "no-cache",
       },
     });
