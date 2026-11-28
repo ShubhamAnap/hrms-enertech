@@ -1,0 +1,320 @@
+// Enertech HR & Recruitment OS — Prisma Schema (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model StoredFile {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  scope     String   @default("resumes")
+  filename  String
+  mimeType  String   @default("application/octet-stream")
+  size      Int      @default(0)
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+model WorkspaceSetting {
+  id                  String   @id @default("default")
+  companyName         String   @default("Enertech")
+  tagline             String   @default("Recruitment & HR Operating System")
+  website             String   @default("enertechups.com")
+  hrEmail             String   @default("hr@enertechups.com")
+  recruitmentEmail    String   @default("recruitment@enertechups.com")
+  address             String   @default("Enertech UPS Systems, Pune, Maharashtra, India")
+  logoKey             String   @default("")
+  signatoryName       String   @default("HR Department")
+  signatoryTitle      String   @default("Head - Human Resources")
+  defaultInfoFormUrl  String   @default("")
+  websiteSenderEmail  String   @default("sales@enertechups.com")
+  vacancyNotifyTo     String   @default("")
+  vacancyNotifyCc     String   @default("")
+  webhookSecret       String   @default("enertech-hr-webhook-2026")
+  googleClientId      String   @default("")
+  googleClientSecret  String   @default("")
+  googleRedirectUri   String   @default("")
+  updatedAt           DateTime @updatedAt
+}
+
+model Job {
+  id              String        @id @default(cuid())
+  title           String
+  department      String        @default("")
+  openings        Int           @default(1)
+  description     String
+  jdFileKey       String        @default("")
+  jdFileName      String        @default("")
+  skills          String        @default("")
+  experience      String        @default("")
+  location        String        @default("")
+  salary          String        @default("")
+  employmentType  String        @default("Full-time")
+  status          String        @default("Open")
+  published       Boolean       @default(false)
+  notifyTo        String        @default("")
+  notifyCc        String        @default("")
+  notifiedAt      DateTime?
+  infoFormUrl     String        @default("")
+  aptitudeFormUrl String        @default("")
+  defaultTestId   String?
+  defaultTest     AptitudeTest? @relation(fields: [defaultTestId], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  applications    Application[]
+  formTokens      CandidateFormToken[]
+}
+
+model Candidate {
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @default("")
+  phone               String    @default("")
+  dob                 String    @default("")
+  address             String    @default("")
+  qualification       String    @default("")
+  currentCompany      String    @default("")
+  currentCtc          String    @default("")
+  expectedCtc         String    @default("")
+  resume              String    @default("")
+  resumeName          String    @default("")
+  externalResumeUrl   String    @default("")
+  skills              String    @default("")
+  experience          String    @default("")
+  education           String    @default("")
+  location            String    @default("")
+  salary              String    @default("")
+  noticePeriod        String    @default("")
+  notes               String    @default("")
+  tags                String    @default("")
+  source              String    @default("Website Email")
+  approvalStatus      String    @default("Pending")
+  introStatus         String    @default("Pending")
+  testStatus          String    @default("Pending")
+  assignedTestName    String    @default("")
+  approvedAt          DateTime?
+  infoFormSubmittedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  applications        Application[]
+  testSubmissions     TestSubmission[]
+  emailLogs           EmailLog[]
+  offerLetters        OfferLetter[]
+  formTokens          CandidateFormToken[]
+}
+
+model Application {
+  id              String               @id @default(cuid())
+  candidateId     String
+  jobId           String
+  stage           String               @default("Applied")
+  status          String               @default("Active")
+  appliedAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  candidate       Candidate            @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  job             Job                  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  history         ApplicationHistory[]
+  interviews      Interview[]
+  testSubmissions TestSubmission[]
+  offerLetters    OfferLetter[]
+
+  @@unique([candidateId, jobId])
+}
+
+model ApplicationHistory {
+  id            String      @id @default(cuid())
+  applicationId String
+  previousStage String
+  newStage      String
+  changedAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model Interview {
+  id            String      @id @default(cuid())
+  applicationId String
+  interviewer   String
+  date          String
+  time          String
+  status        String      @default("Scheduled")
+  feedback      String      @default("")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model GoogleFormConfig {
+  id          String           @id @default(cuid())
+  name        String
+  purpose     String           @default("APTITUDE_TEST")
+  roleTag     String           @default("")
+  formUrl     String
+  description String           @default("")
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  submissions TestSubmission[]
+}
+
+model CandidateFormToken {
+  id          String    @id @default(cuid())
+  token       String    @unique
+  candidateId String
+  jobId       String?
+  status      String    @default("Pending")
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  job         Job?      @relation(fields: [jobId], references: [id], onDelete: SetNull)
+}
+
+model AptitudeTest {
+  id              String           @id @default(cuid())
+  title           String
+  roleTag         String           @default("")
+  description     String           @default("")
+  durationMinutes Int              @default(30)
+  passingPercent  Int              @default(60)
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  questions       TestQuestion[]
+  submissions     TestSubmission[]
+  jobs            Job[]
+}
+
+model TestQuestion {
+  id            String       @id @default(cuid())
+  testId        String
+  orderIndex    Int          @default(0)
+  question      String
+  type          String       @default("MCQ")
+  optionsJson   String       @default("[]")
+  correctOption String       @default("")
+  marks         Int          @default(1)
+  test          AptitudeTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  answers       TestAnswer[]
+}
+
+model TestSubmission {
+  id                String            @id @default(cuid())
+  token             String            @unique
+  candidateId       String
+  applicationId     String?
+  testId            String?
+  googleFormId      String?
+  formType          String            @default("APTITUDE_TEST")
+  source            String            @default("GOOGLE_FORM")
+  mode              String            @default("EMAIL")
+  title             String            @default("Assessment Submission")
+  externalResumeUrl String            @default("")
+  status            String            @default("Pending")
+  score             Int               @default(0)
+  maxScore          Int               @default(0)
+  percentage        Int               @default(0)
+  passed            Boolean           @default(false)
+  needsManualReview Boolean           @default(false)
+  hrRemarks          String            @default("")
+  rawAnswersJson     String            @default("[]")
+  structuredFormJson String            @default("")
+  submittedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  candidate         Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  application       Application?      @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  test              AptitudeTest?     @relation(fields: [testId], references: [id], onDelete: SetNull)
+  googleForm        GoogleFormConfig? @relation(fields: [googleFormId], references: [id], onDelete: SetNull)
+  answers           TestAnswer[]
+}
+
+model TestAnswer {
+  id            String         @id @default(cuid())
+  submissionId  String
+  questionId    String?
+  questionText  String
+  questionType  String         @default("MCQ")
+  answerText    String         @default("")
+  correctOption String         @default("")
+  isCorrect     Boolean?
+  marksAwarded  Int            @default(0)
+  maxMarks      Int            @default(1)
+  submission    TestSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question      TestQuestion?  @relation(fields: [questionId], references: [id], onDelete: SetNull)
+}
+
+model GmailAccount {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  accessToken   String
+  refreshToken  String    @default("")
+  expiresAt     DateTime
+  scope         String    @default("")
+  lastSyncAt    DateTime?
+  lastSyncCount Int       @default(0)
+  connectedAt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  category  String   @default("General")
+  subject   String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model EmailLog {
+  id             String     @id @default(cuid())
+  candidateId    String?
+  toEmail        String
+  ccEmail        String     @default("")
+  fromEmail      String     @default("")
+  subject        String
+  body           String
+  templateSlug   String     @default("")
+  direction      String     @default("OUTBOUND")
+  gmailMessageId String     @default("")
+  status         String     @default("SENT")
+  error          String     @default("")
+  createdAt      DateTime   @default(now())
+  candidate      Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+}
+
+model OfferLetter {
+  id                 String       @id @default(cuid())
+  candidateId        String
+  applicationId      String?
+  designation        String
+  department         String       @default("")
+  workLocation       String       @default("")
+  joiningDate        String
+  reportingManager   String       @default("")
+  probationMonths    Int          @default(6)
+  ctc                String       @default("")
+  salaryBreakupJson  String       @default("{}")
+  acceptanceDeadline String       @default("")
+  customTerms        String       @default("")
+  status             String       @default("Draft")
+  sentAt             DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  candidate          Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  application        Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+}

@@ -1,0 +1,42 @@
+# Enertech HR OS — PostgreSQL + App Docker Compose
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: enertech-hr-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-enertech_hr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_pg_password}
+      POSTGRES_DB: ${POSTGRES_DB:-enertech_hr}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-enertech_hr} -d ${POSTGRES_DB:-enertech_hr}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      args:
+        DATABASE_PROVIDER: postgresql
+    container_name: enertech-hr-app
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://enertech_hr:change_this_pg_password@db:5432/enertech_hr}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://hr.enertechups.com}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-https://hr.enertechups.com/api/gmail/callback}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pg-data:

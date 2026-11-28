@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="enertechNavy" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071947" />
+      <stop offset="100%" stop-color="#0F3482" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="url(#enertechNavy)" stroke="#1E40AF" stroke-width="2" />
+  <!-- Crisp White Tech 'E' Monogram -->
+  <path d="M32 32h52v13H47v13h31v12H47v14h39v13H32V32z" fill="#FFFFFF" />
+  <!-- Enertech Power Bolt Accent -->
+  <path d="M89 26L74 54h14l-11 26 25-33H87l12-21H89z" fill="#10B981" />
+</svg>
