@@ -37,6 +37,7 @@ const BLANK = {
   noticePeriod: "",
   notes: "",
   tags: "",
+  appliedPosition: "",
   source: "Manual",
 };
 
@@ -84,6 +85,7 @@ export function CandidateFormDialog({
         noticePeriod: candidate?.noticePeriod ?? "",
         notes: candidate?.notes ?? "",
         tags: candidate?.tags ?? "",
+        appliedPosition: candidate?.appliedPosition ?? "",
         source: candidate?.source ?? "Manual",
         resume: candidate?.resume ?? "",
         resumeName: candidate?.resumeName ?? "",
@@ -108,6 +110,12 @@ export function CandidateFormDialog({
         skills: result.parsed.skills || f.skills,
         experience: result.parsed.experience || f.experience,
         education: result.parsed.education || f.education,
+        qualification: result.parsed.qualification || f.qualification,
+        currentCompany: result.parsed.currentCompany || f.currentCompany,
+        currentCtc: result.parsed.currentCtc || f.currentCtc,
+        expectedCtc: result.parsed.expectedCtc || f.expectedCtc,
+        noticePeriod: result.parsed.noticePeriod || f.noticePeriod,
+        location: result.parsed.location || f.location,
         resume: result.resume,
         resumeName: result.resumeName,
       }));
@@ -233,6 +241,10 @@ export function CandidateFormDialog({
             <div className="space-y-1.5">
               <Label htmlFor="cand-name">Full Name *</Label>
               <Input id="cand-name" value={form.name} onChange={(e) => set("name")(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cand-pos">Applied Position / Role</Label>
+              <Input id="cand-pos" placeholder="e.g. Sales Manager - Solar Inverter" value={form.appliedPosition} onChange={(e) => set("appliedPosition")(e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="cand-email">Email</Label>

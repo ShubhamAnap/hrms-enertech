@@ -127,6 +127,14 @@ export async function POST(req: Request, { params }: Params) {
       },
     });
 
+    await db.candidate.update({
+      where: { id: submission.candidateId },
+      data: {
+        testStatus: "Submitted",
+        assignedTestName: submission.title,
+      },
+    });
+
     return json({
       ok: true,
       submissionId: updated.id,

@@ -16,6 +16,8 @@ export type WorkspaceSetting = {
   vacancyNotifyCc: string;
   address: string;
   logoKey: string;
+  hrManualKey?: string;
+  hrManualName?: string;
   signatoryName: string;
   signatoryTitle: string;
   defaultInfoFormUrl: string;
@@ -76,6 +78,7 @@ export type Candidate = {
   noticePeriod: string;
   notes: string;
   tags: string;
+  appliedPosition?: string;
   source: string;
   approvalStatus: "Pending" | "Approved" | "Rejected";
   introStatus: "Pending" | "Approved & Sent" | "Submitted";
@@ -85,6 +88,7 @@ export type Candidate = {
   infoFormSubmittedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  applications?: { id: string; stage: string; job: { id: string; title: string } }[];
   _count?: { applications: number; testSubmissions?: number; offerLetters?: number };
 };
 
@@ -278,7 +282,21 @@ export type JobDetail = Job & {
   })[];
 };
 
-export type CandidateDetail = Candidate & {
+export type HrManualAck = {
+  id: string;
+  token: string;
+  candidateId: string;
+  stageAtSend: string;
+  enteredEmail: string;
+  agreed: boolean;
+  totalPages: number;
+  lastPageViewed: number;
+  status: "Pending" | "Accepted";
+  acceptedAt: string | null;
+  createdAt: string;
+};
+
+export type CandidateDetail = Omit<Candidate, "applications"> & {
   applications: (Application & {
     job: Pick<Job, "id" | "title" | "department" | "location" | "status" | "employmentType" | "aptitudeFormUrl" | "defaultTestId">;
     history: ApplicationHistoryEntry[];
@@ -288,6 +306,7 @@ export type CandidateDetail = Candidate & {
   emailLogs: EmailLog[];
   offerLetters: OfferLetter[];
   formTokens: { id: string; token: string; status: string; submittedAt: string | null; createdAt: string }[];
+  hrManualAcks?: HrManualAck[];
 };
 
 export type DashboardData = {
@@ -324,6 +343,12 @@ export type ParsedResume = {
   skills: string;
   experience: string;
   education: string;
+  qualification?: string;
+  currentCompany?: string;
+  location?: string;
+  currentCtc?: string;
+  expectedCtc?: string;
+  noticePeriod?: string;
 };
 
 export type ParseResumeResult = {
@@ -394,6 +419,12 @@ export const apiClient = {
     return api<{ logoKey: string; url: string }>("/api/settings/logo", { method: "POST", body: form });
   },
   resetLogo: () => api<{ ok: boolean }>("/api/settings/logo", { method: "DELETE" }),
+  uploadHrManual: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api<{ hrManualKey: string; hrManualName: string }>("/api/settings/manual", { method: "POST", body: form });
+  },
+  deleteHrManual: () => api<{ ok: boolean }>("/api/settings/manual", { method: "DELETE" }),
 
   /* jobs */
   listJobs: (status?: string) => api<Job[]>(`/api/jobs${qs({ status })}`),
@@ -446,6 +477,13 @@ export const apiClient = {
       emailSent: boolean;
       emailError: string | null;
     }>(`/api/candidates/${id}/approve`, { method: "POST", body: JSON.stringify(data) }),
+  extractCandidateSnapshot: (id: string) =>
+    api<CandidateDetail>(`/api/candidates/${id}/extract-snapshot`, { method: "POST" }),
+  sendHrManual: (id: string, data?: { stageAtSend?: string; sendEmail?: boolean; emailSubject?: string; emailBody?: string }) =>
+    api<{ ok: boolean; ack: HrManualAck; manualUrl: string; emailSent: boolean; emailError: string | null }>(
+      `/api/candidates/${id}/send-manual`,
+      { method: "POST", body: JSON.stringify(data || {}) }
+    ),
   parseResume: (file: File) => {
     const form = new FormData();
     form.append("file", file);

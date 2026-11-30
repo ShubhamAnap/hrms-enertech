@@ -49,6 +49,9 @@ export async function GET(req: Request, { params }: Params) {
           orderBy: { createdAt: "desc" },
           take: 5,
         },
+        hrManualAcks: {
+          orderBy: { createdAt: "desc" },
+        },
         _count: { select: { applications: true, testSubmissions: true, offerLetters: true } },
       },
     });
@@ -98,6 +101,7 @@ export async function PUT(req: Request, { params }: Params) {
       "noticePeriod",
       "notes",
       "tags",
+      "appliedPosition",
       "source",
       "approvalStatus",
     ] as const) {

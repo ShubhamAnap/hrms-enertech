@@ -14,6 +14,12 @@ export interface ParsedResume {
   skills: string;
   experience: string;
   education: string;
+  qualification?: string;
+  currentCompany?: string;
+  location?: string;
+  currentCtc?: string;
+  expectedCtc?: string;
+  noticePeriod?: string;
 }
 
 export interface ResumeParser {
@@ -59,13 +65,20 @@ export class BasicResumeParser implements ResumeParser {
   parse(text: string): ParsedResume {
     // Clean pdf page-marker artifacts (e.g. "-- 1 of 1 --") before heuristics
     const clean = text.replace(/--\s*\d+\s*of\s*\d+\s*--/gi, " ");
+    const education = extractEducation(clean);
     return {
       name: extractName(clean),
       email: extractEmail(clean),
       phone: extractPhone(clean),
       skills: extractSkills(clean),
       experience: extractExperience(clean),
-      education: extractEducation(clean),
+      education,
+      qualification: extractQualification(education, clean),
+      currentCompany: extractCurrentCompany(clean),
+      location: extractLocation(clean),
+      currentCtc: extractLabeled(clean, ["Current CTC", "Present CTC", "Current Salary", "Present Salary"]),
+      expectedCtc: extractLabeled(clean, ["Expected CTC", "Expected Salary"]),
+      noticePeriod: extractLabeled(clean, ["Notice Period", "Notice"]),
     };
   }
 }
@@ -141,6 +154,11 @@ const SKILLS_DICTIONARY = [
   "Flutter", "React Native", "Android", "iOS", "Unity", "Scala", "Perl", "Shell Scripting",
   "Bash", "Elasticsearch", "DynamoDB", "AngularJS", "jQuery", "Hibernate", "Maven",
   "Spring", "Struts", "Data Analysis", "Business Analysis", "Product Management",
+  "Solar", "Solar Inverter", "Inverter", "UPS", "Power Electronics", "Battery", "Lithium",
+  "B2B Sales", "Channel Sales", "Dealer Network", "Business Development", "Key Account Management",
+  "Sales", "Marketing", "Lead Generation", "Client Relationship", "CRM", "MS Office",
+  "AutoCAD", "MATLAB", "PLC", "SCADA", "PCB Design", "Embedded Systems", "C",
+  "Quality Control", "QA", "QC", "ISO 9001", "Supply Chain", "Procurement", "Logistics", "GST", "Tally Prime",
 ];
 
 function hasSkill(hay: string, skill: string): boolean {
@@ -189,6 +207,46 @@ function extractEducation(text: string): string {
   const m = source.match(DEGREE_RE);
   if (m) {
     return m[0].replace(/[,;|]+$/, "").trim().slice(0, 160);
+  }
+  return "";
+}
+
+function extractQualification(education: string, text: string): string {
+  const src = education || text;
+  const m = src.match(
+    /\b(Ph\.?D\.?|M\.?B\.?A\.?|M\.?Tech\.?|M\.?E\.?|M\.?C\.?A\.?|M\.?Com\.?|M\.?Sc\.?|B\.?Tech\.?|B\.?E\.?|B\.?Sc\.?|B\.?Com\.?|B\.?B\.?A\.?|B\.?C\.?A\.?|B\.?A\.?|Diploma)\b/i
+  );
+  return m ? m[0].trim() : "";
+}
+
+function extractLabeled(text: string, labels: string[]): string {
+  for (const label of labels) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = text.match(new RegExp(`^\\s*${escaped}\\s*[:\\-]\\s*(.+)$`, "im"));
+    if (m?.[1]?.trim()) return m[1].trim().slice(0, 80);
+  }
+  return "";
+}
+
+function extractCurrentCompany(text: string): string {
+  const labeled = extractLabeled(text, ["Current Company", "Current Employer", "Current Organization", "Current Organisation"]);
+  if (labeled) return labeled;
+  const exMatch = text.match(/\b(?:Ex|Currently working at|Working (?:at|with))\s+([A-Z][A-Za-z0-9 &.,-]{2,45})/);
+  if (exMatch?.[1]) return exMatch[1].trim();
+  return "";
+}
+
+const INDIA_CITIES = [
+  "Pune", "Mumbai", "Thane", "Navi Mumbai", "Nashik", "Nagpur", "Aurangabad", "Kolhapur", "Satara",
+  "Bengaluru", "Bangalore", "Hyderabad", "Chennai", "Delhi", "New Delhi", "Noida", "Gurgaon", "Gurugram",
+  "Ahmedabad", "Vadodara", "Surat", "Rajkot", "Jaipur", "Indore", "Bhopal", "Kolkata", "Chandigarh", "Lucknow", "Kochi",
+];
+
+function extractLocation(text: string): string {
+  const labeled = extractLabeled(text, ["Current Location", "Location", "City", "Address"]);
+  if (labeled && labeled.length <= 50) return labeled;
+  for (const city of INDIA_CITIES) {
+    if (hasSkill(text, city)) return city;
   }
   return "";
 }

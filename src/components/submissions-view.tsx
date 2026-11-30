@@ -132,19 +132,27 @@ export function SubmissionsView({ onNavigate }: { onNavigate: (state: NavState) 
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
-                      {s.status === "Pending" && s.source === "BUILTIN" ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const path = s.formType === "INFO_FORM" ? `/form/${s.token}` : `/test/${s.token}`;
-                            const url = `${window.location.origin}${path}`;
-                            navigator.clipboard.writeText(url);
-                            toast.success("Form / test link copied");
-                          }}
-                        >
-                          <Copy className="mr-1 h-3.5 w-3.5" /> Copy Link
-                        </Button>
+                      {s.status === "Pending" ? (
+                        (() => {
+                          const pendingUrl =
+                            s.source === "BUILTIN"
+                              ? `${window.location.origin}${s.formType === "INFO_FORM" ? `/form/${s.token}` : `/test/${s.token}`}`
+                              : s.googleForm?.formUrl || "";
+                          return pendingUrl ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                navigator.clipboard.writeText(pendingUrl);
+                                toast.success("Form / test link copied");
+                              }}
+                            >
+                              <Copy className="mr-1 h-3.5 w-3.5" /> Copy Link
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Awaiting response</span>
+                          );
+                        })()
                       ) : (
                         <>
                           <Button size="sm" variant="outline" onClick={() => setViewingId(s.id)}>

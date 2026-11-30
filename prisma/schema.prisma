@@ -39,6 +39,8 @@ model WorkspaceSetting {
   recruitmentEmail    String   @default("recruitment@enertechups.com")
   address             String   @default("Enertech UPS Systems, Pune, Maharashtra, India")
   logoKey             String   @default("")
+  hrManualKey         String   @default("")
+  hrManualName        String   @default("")
   signatoryName       String   @default("HR Department")
   signatoryTitle      String   @default("Head - Human Resources")
   defaultInfoFormUrl  String   @default("")
@@ -102,6 +104,8 @@ model Candidate {
   noticePeriod        String    @default("")
   notes               String    @default("")
   tags                String    @default("")
+  appliedPosition     String    @default("")
+  employeeFormJson    String    @default("")
   source              String    @default("Website Email") // Website Email | Gmail | GoogleForm | Walk-in | Manual
   approvalStatus      String    @default("Pending") // Pending | Approved | Rejected
   introStatus         String    @default("Pending") // Pending | Approved & Sent | Submitted
@@ -116,6 +120,8 @@ model Candidate {
   emailLogs           EmailLog[]
   offerLetters        OfferLetter[]
   formTokens          CandidateFormToken[]
+  hrManualAcks        HrManualAck[]
+  documents           CandidateDocument[]
 }
 
 model Application {
@@ -181,6 +187,22 @@ model CandidateFormToken {
   createdAt   DateTime  @default(now())
   candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   job         Job?      @relation(fields: [jobId], references: [id], onDelete: SetNull)
+}
+
+model HrManualAck {
+  id             String    @id @default(cuid())
+  token          String    @unique
+  candidateId    String
+  applicationId  String?
+  stageAtSend    String    @default("Offer")
+  enteredEmail   String    @default("")
+  agreed         Boolean   @default(false)
+  totalPages     Int       @default(1)
+  lastPageViewed Int       @default(0)
+  status         String    @default("Pending") // Pending | Accepted
+  acceptedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  candidate      Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 }
 
 model AptitudeTest {
@@ -312,10 +334,34 @@ model OfferLetter {
   salaryBreakupJson  String       @default("{}")
   acceptanceDeadline String       @default("")
   customTerms        String       @default("")
+  interviewDate      String       @default("")
+  jobResponsibility  String       @default("")
+  telephoneAllowance String       @default("")
+  joiningCheque      String       @default("")
+  reviewAfter        String       @default("")
+  otherCommitment    String       @default("")
+  incentive          String       @default("")
   status             String       @default("Draft")
   sentAt             DateTime?
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   candidate          Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   application        Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+}
+
+model CandidateDocument {
+  id          String    @id @default(cuid())
+  candidateId String
+  docType     String    @default("OTHER")
+  label       String
+  docNumber   String    @default("")
+  fileKey     String    @default("")
+  externalUrl String    @default("")
+  mimeType    String    @default("")
+  source      String    @default("MANUAL") // MANUAL | GOOGLE_FORM
+  verified    Boolean   @default(false)
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 }

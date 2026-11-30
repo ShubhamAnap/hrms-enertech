@@ -19,6 +19,7 @@ import { apiClient, TestSubmission } from "@/lib/client";
 import { formatDateTime } from "@/components/shared";
 import { EmailComposerDialog } from "@/components/email-composer-dialog";
 import { EuplDossierView } from "@/components/eupl-dossier";
+import { AnswerValue, SubmissionExtrasSection } from "@/components/submission-answer-view";
 import { EuplFormData, mapAnswersToEuplFormData, normalizeEuplFormData } from "@/lib/eupl-form";
 
 export function SubmissionDetailDialog({
@@ -148,36 +149,39 @@ export function SubmissionDetailDialog({
 
               {/* Structured EUPL/HR/FR/01 Dossier for Intro Forms, or Q&A table for Tests */}
               {isIntro ? (
-                <EuplDossierView
-                  key={sub.id + (sub.structuredFormJson?.length || 0)}
-                  data={(() => {
-                    let parsed: EuplFormData | null = null;
-                    if (sub.structuredFormJson) {
-                      try {
-                        parsed = normalizeEuplFormData(JSON.parse(sub.structuredFormJson));
-                      } catch {
-                        parsed = null;
+                <div className="space-y-4">
+                  <EuplDossierView
+                    key={sub.id + (sub.structuredFormJson?.length || 0)}
+                    data={(() => {
+                      let parsed: EuplFormData | null = null;
+                      if (sub.structuredFormJson) {
+                        try {
+                          parsed = normalizeEuplFormData(JSON.parse(sub.structuredFormJson));
+                        } catch {
+                          parsed = null;
+                        }
                       }
-                    }
-                    return (
-                      parsed ||
-                      mapAnswersToEuplFormData(
-                        sub.answers || [],
-                        sub.candidate,
-                        sub.application?.job?.title || ""
-                      )
-                    );
-                  })()}
-                  onSaveOfficeUse={async (updatedEupl) => {
-                    const updated = await apiClient.gradeSubmission(sub.id, {
-                      structuredFormJson: JSON.stringify(updatedEupl),
-                      hrRemarks: remarks,
-                    });
-                    setSub(updated);
-                    toast.success("EUPL/HR/FR/01 evaluation saved");
-                    onUpdated?.();
-                  }}
-                />
+                      return (
+                        parsed ||
+                        mapAnswersToEuplFormData(
+                          sub.answers || [],
+                          sub.candidate,
+                          sub.application?.job?.title || ""
+                        )
+                      );
+                    })()}
+                    onSaveOfficeUse={async (updatedEupl) => {
+                      const updated = await apiClient.gradeSubmission(sub.id, {
+                        structuredFormJson: JSON.stringify(updatedEupl),
+                        hrRemarks: remarks,
+                      });
+                      setSub(updated);
+                      toast.success("EUPL/HR/FR/01 evaluation saved");
+                      onUpdated?.();
+                    }}
+                  />
+                  <SubmissionExtrasSection sub={sub} />
+                </div>
               ) : (
                 <div className="overflow-hidden rounded-xl border">
                   <table className="w-full text-sm">
@@ -194,8 +198,8 @@ export function SubmissionDetailDialog({
                           <td className="px-4 py-3 align-top font-medium text-muted-foreground">
                             {idx + 1}. {a.questionText}
                           </td>
-                          <td className="px-4 py-3 align-top whitespace-pre-line">
-                            {a.answerText || "—"}
+                          <td className="px-4 py-3 align-top">
+                            <AnswerValue value={a.answerText} />
                             {a.correctOption && (
                               <p className="mt-1 text-xs text-muted-foreground">
                                 Expected: <span className="font-medium text-foreground">{a.correctOption}</span>

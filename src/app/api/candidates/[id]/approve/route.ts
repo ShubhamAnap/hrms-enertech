@@ -49,6 +49,20 @@ export async function POST(req: Request, { params }: Params) {
         if (!gf) throw new ApiError(404, "Selected Google Form not found");
         generatedLink = gf.formUrl;
         selectedFormName = gf.name;
+        const sub = await db.testSubmission.create({
+          data: {
+            token: `gf-${randomUUID().slice(0, 14)}`,
+            candidateId: id,
+            applicationId: candidate.applications[0]?.id ?? null,
+            googleFormId: gf.id,
+            formType: "INFO_FORM",
+            source: "GOOGLE_FORM",
+            mode: "EMAIL",
+            title: gf.name,
+            status: "Pending",
+          },
+        });
+        submissionId = sub.id;
       } else if (!generatedLink && googleFormId !== "__BUILTIN_EUPL__") {
         const defaultIntro = await db.googleFormConfig.findFirst({
           where: { purpose: "INFO_FORM", active: true },
@@ -57,6 +71,20 @@ export async function POST(req: Request, { params }: Params) {
         if (defaultIntro) {
           generatedLink = defaultIntro.formUrl;
           selectedFormName = defaultIntro.name;
+          const sub = await db.testSubmission.create({
+            data: {
+              token: `gf-${randomUUID().slice(0, 14)}`,
+              candidateId: id,
+              applicationId: candidate.applications[0]?.id ?? null,
+              googleFormId: defaultIntro.id,
+              formType: "INFO_FORM",
+              source: "GOOGLE_FORM",
+              mode: "EMAIL",
+              title: defaultIntro.name,
+              status: "Pending",
+            },
+          });
+          submissionId = sub.id;
         } else if (setting?.defaultInfoFormUrl) {
           generatedLink = setting.defaultInfoFormUrl;
           selectedFormName = "Intro + Resume Form";
@@ -90,6 +118,20 @@ export async function POST(req: Request, { params }: Params) {
         if (!gf) throw new ApiError(404, "Selected Aptitude Test Google Form not found");
         generatedLink = gf.formUrl;
         selectedFormName = gf.name;
+        const sub = await db.testSubmission.create({
+          data: {
+            token: `gf-${randomUUID().slice(0, 14)}`,
+            candidateId: id,
+            applicationId: candidate.applications[0]?.id ?? null,
+            googleFormId: gf.id,
+            formType: "APTITUDE_TEST",
+            source: "GOOGLE_FORM",
+            mode: "EMAIL",
+            title: gf.name,
+            status: "Pending",
+          },
+        });
+        submissionId = sub.id;
       } else if (testId) {
         const test = await db.aptitudeTest.findUnique({ where: { id: testId } });
         if (!test) throw new ApiError(404, "Aptitude test not found");

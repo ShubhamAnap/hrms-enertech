@@ -279,23 +279,43 @@ function parseFromHeader(raw: string): { name: string; email: string } {
   return { name: "", email: raw.trim().toLowerCase() };
 }
 
-export function parseWebsiteApplicationEmail(
-  bodyText: string,
-  subject: string,
-  websiteSenderEmail: string
-): {
+export type WebsiteEmailParsed = {
   name: string;
   email: string;
   phone: string;
   position: string;
+  resumeUrl: string;
+  coverLetter: string;
+  qualification: string;
+  currentCompany: string;
+  currentCtc: string;
+  expectedCtc: string;
+  noticePeriod: string;
   experience: string;
+  education: string;
+  skills: string;
   location: string;
-} {
+};
+
+function cleanJobPosition(raw: string): string {
+  return raw
+    .replace(/\s*\[\d+\]\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseWebsiteApplicationEmail(
+  bodyText: string,
+  subject: string,
+  websiteSenderEmail = "sales@enertechups.com"
+): WebsiteEmailParsed {
+  // Handle single-line `Label: value` (skip trailing blank/newline)
   const pick = (labels: string[]): string => {
     for (const label of labels) {
-      const re = new RegExp(`^\\s*${label}\\s*[:\\-]\\s*(.+)$`, "im");
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`^\\s*${escaped}\\s*[:\\-]\\s*([^\\r\\n]+)$`, "im");
       const m = bodyText.match(re);
-      if (m && m[1]?.trim()) return m[1].trim();
+      if (m?.[1]?.trim()) return m[1].trim();
     }
     return "";
   };
@@ -317,20 +337,132 @@ export function parseWebsiteApplicationEmail(
   let name = pick(["Full Name", "Candidate Name", "Name", "Applicant"]);
   if (!name && subject) {
     const subMatch = subject.match(/(?:Application|Candidate|Resume)\s*(?:from|for|-|:)\s*([^-|()]+)/i);
-    if (subMatch) name = subMatch[1].trim();
+    if (subMatch && !/for the position/i.test(subMatch[1])) name = subMatch[1].trim();
   }
 
-  let phone = pick(["Phone", "Mobile", "Contact", "WhatsApp", "Phone Number"]);
+  let phone = pick(["Phone", "Mobile", "Contact", "WhatsApp", "Phone Number", "Contact No"]);
   if (!phone) {
     const pm = bodyText.match(/(?:\+91[\s-]?)?[6-9]\d{9}\b/);
     if (pm) phone = pm[0];
   }
 
-  const position = pick(["Position", "Role", "Applied For", "Job Title", "Vacancy", "Post"]);
+  // Extract Job Opening / Position from body or WordPress subject
+  let position = pick(["Job Opening", "Position Applied", "Position", "Role", "Applied For", "Job Title", "Vacancy", "Post"]);
+  if (!position && subject) {
+    const posMatch = subject.match(/(?:for\s+(?:the\s+)?(?:position|role|post|opening)|Job Opening)\s*[:\-]?\s*(.+)$/i);
+    if (posMatch?.[1]) position = posMatch[1].trim();
+  }
+  position = cleanJobPosition(position);
+
+  // Extract Resume URL (handles both `Resume: https://...` and multiline `Resume:\nhttps://...`)
+  let resumeUrl = "";
+  const resumeLabelMatch = bodyText.match(/(?:Resume|CV|Curriculum Vitae)\s*(?:Link|URL)?\s*[:\-]\s*(https?:\/\/[^\s<>]+)/i);
+  if (resumeLabelMatch?.[1]) {
+    resumeUrl = resumeLabelMatch[1].replace(/[),.]+$/, "").trim();
+  } else {
+    const pdfLinkMatch = bodyText.match(/https?:\/\/[^\s<>]+\.(?:pdf|docx?|PDF|DOCX?)(?:\?[^\s<>]*)?/);
+    if (pdfLinkMatch?.[0]) resumeUrl = pdfLinkMatch[0].trim();
+  }
+
+  const coverLetter = pick(["Cover letter", "Cover Letter", "Message", "Summary", "About"]);
+  let currentCompany = pick(["Current Company", "Current Employer", "Company", "Organization", "Organisation"]);
+  if (!currentCompany && coverLetter) {
+    const exMatch = coverLetter.match(/\b(?:Ex\.?\s+|Currently\s+(?:at|with)\s+|Working\s+(?:at|with)\s+)([A-Za-z0-9 &.,-]{2,60})/i);
+    if (exMatch?.[1]) {
+      currentCompany = coverLetter.trim().length <= 65 ? coverLetter.trim() : exMatch[1].trim();
+    }
+  }
+
+  const qualification = pick(["Qualification", "Highest Qualification", "Degree"]);
+  const education = pick(["Education", "Academic"]) || qualification;
+  const currentCtc = pick(["Current CTC", "Present CTC", "Current Salary", "Present Salary"]);
+  const expectedCtc = pick(["Expected CTC", "Expected Salary"]);
+  const noticePeriod = pick(["Notice Period", "Notice"]);
   const experience = pick(["Experience", "Total Experience", "Work Experience"]);
   const location = pick(["Location", "City", "Current Location"]);
+  const skills = pick(["Skills", "Key Skills", "Technical Skills"]);
 
-  return { name, email, phone, position, experience, location };
+  return {
+    name,
+    email,
+    phone,
+    position,
+    resumeUrl,
+    coverLetter,
+    qualification,
+    currentCompany,
+    currentCtc,
+    expectedCtc,
+    noticePeriod,
+    experience,
+    education,
+    skills,
+    location,
+  };
+}
+
+export async function fetchAndStoreResumeFromUrl(resumeUrl: string, website = "enertechups.com"): Promise<{
+  resumeKey: string;
+  resumeName: string;
+  parsedResume: ReturnType<ReturnType<typeof getResumeParser>["parse"]>;
+} | null> {
+  if (!resumeUrl || !/^https?:\/\//i.test(resumeUrl)) return null;
+  try {
+    const url = new URL(resumeUrl);
+    const siteHost = new URL(website.includes("://") ? website : `https://${website}`).hostname.replace(/^www\./, "");
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+        (url.hostname !== siteHost && url.hostname !== `www.${siteHost}`)) return null;
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(12_000), redirect: "error" });
+    if (!res.ok || res.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+      await res.body?.cancel();
+      return null;
+    }
+    if (!res.body) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 10 * 1024 * 1024) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    if (!size) return null;
+    const buf = Buffer.concat(chunks, size);
+
+    // Reject HTML error pages returned with 200 status
+    const head = buf.slice(0, 64).toString("utf8").trim().toLowerCase();
+    if (head.startsWith("<!doctype") || head.startsWith("<html")) return null;
+
+    const urlPath = new URL(resumeUrl).pathname;
+    const rawName = decodeURIComponent(urlPath.split("/").pop() || "resume.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+    const resumeName = /\.(pdf|docx?|txt)$/i.test(rawName) ? rawName : `${rawName}.pdf`;
+    const resumeKey = await getStorage().save("resumes", resumeName, buf);
+
+    let parsedResume: ReturnType<ReturnType<typeof getResumeParser>["parse"]> = {
+      name: "",
+      email: "",
+      phone: "",
+      skills: "",
+      experience: "",
+      education: "",
+    };
+    try {
+      const parser = getResumeParser();
+      const text = await parser.extractText(buf, resumeName);
+      if (text) parsedResume = parser.parse(text);
+    } catch {
+      // non-blocking
+    }
+    return { resumeKey, resumeName, parsedResume };
+  } catch {
+    return null;
+  }
 }
 
 export async function syncInboxFromGmail(maxMessages = 20): Promise<{
@@ -399,7 +531,14 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
 
     let resumeKey = "";
     let resumeName = "";
-    let parsedResume = { name: "", email: "", phone: "", skills: "", experience: "", education: "" };
+    let parsedResume: ReturnType<ReturnType<typeof getResumeParser>["parse"]> = {
+      name: "",
+      email: "",
+      phone: "",
+      skills: "",
+      experience: "",
+      education: "",
+    };
 
     if (resumePart?.body?.attachmentId && resumePart.filename) {
       const attRes = await fetch(
@@ -426,6 +565,16 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
 
     const bodyParsed = parseWebsiteApplicationEmail(bodyText, subject, websiteSender);
 
+    // If website email linked a PDF/DOCX resume URL (e.g. WP Job Openings), fetch & parse it into PostgreSQL
+    if (!resumeKey && bodyParsed.resumeUrl) {
+      const fetched = await fetchAndStoreResumeFromUrl(bodyParsed.resumeUrl, setting?.website);
+      if (fetched) {
+        resumeKey = fetched.resumeKey;
+        resumeName = fetched.resumeName;
+        parsedResume = fetched.parsedResume;
+      }
+    }
+
     const candidateEmail = (
       bodyParsed.email ||
       parsedResume.email ||
@@ -440,11 +589,25 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
       (!isFromWebsite ? senderName : "") ||
       (candidateEmail ? candidateEmail.split("@")[0] : "Website Applicant");
 
-    if (!candidateEmail && !resumeKey && !bodyParsed.phone) continue;
+    if (!candidateEmail && !resumeKey && !bodyParsed.phone && !bodyParsed.resumeUrl) continue;
 
     let candidate = candidateEmail
       ? await db.candidate.findFirst({ where: { email: candidateEmail } })
       : null;
+
+    const extractedPatch = {
+      appliedPosition: bodyParsed.position || "",
+      qualification: bodyParsed.qualification || parsedResume.qualification || "",
+      currentCompany: bodyParsed.currentCompany || parsedResume.currentCompany || "",
+      currentCtc: bodyParsed.currentCtc || parsedResume.currentCtc || "",
+      expectedCtc: bodyParsed.expectedCtc || parsedResume.expectedCtc || "",
+      noticePeriod: bodyParsed.noticePeriod || parsedResume.noticePeriod || "",
+      skills: bodyParsed.skills || parsedResume.skills || "",
+      experience: bodyParsed.experience || parsedResume.experience || "",
+      education: bodyParsed.education || parsedResume.education || "",
+      location: bodyParsed.location || parsedResume.location || "",
+      externalResumeUrl: bodyParsed.resumeUrl || "",
+    };
 
     if (!candidate) {
       candidate = await db.candidate.create({
@@ -452,29 +615,43 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
           name: candidateName,
           email: candidateEmail,
           phone: bodyParsed.phone || parsedResume.phone,
-          skills: parsedResume.skills,
-          experience: bodyParsed.experience || parsedResume.experience,
-          education: parsedResume.education,
-          location: bodyParsed.location,
+          ...extractedPatch,
           resume: resumeKey,
           resumeName,
           source: isFromWebsite ? "Website Email" : "Gmail",
           introStatus: "Pending",
           testStatus: "Pending",
-          notes: `Imported from ${senderEmail}\nSubject: ${subject}\n\n${bodyText.slice(0, 800)}`,
+          notes: `Imported from ${senderEmail}\nSubject: ${subject}\n\n${bodyText.slice(0, 1200)}`,
         },
       });
       imported++;
-    } else if (resumeKey && !candidate.resume) {
+    } else {
       await db.candidate.update({
         where: { id: candidate.id },
-        data: { resume: resumeKey, resumeName },
+        data: {
+          ...(resumeKey && !candidate.resume ? { resume: resumeKey, resumeName } : {}),
+          ...(extractedPatch.externalResumeUrl && !candidate.externalResumeUrl ? { externalResumeUrl: extractedPatch.externalResumeUrl } : {}),
+          ...(extractedPatch.appliedPosition && !candidate.appliedPosition ? { appliedPosition: extractedPatch.appliedPosition } : {}),
+          ...(extractedPatch.qualification && !candidate.qualification ? { qualification: extractedPatch.qualification } : {}),
+          ...(extractedPatch.currentCompany && !candidate.currentCompany ? { currentCompany: extractedPatch.currentCompany } : {}),
+          ...(extractedPatch.currentCtc && !candidate.currentCtc ? { currentCtc: extractedPatch.currentCtc } : {}),
+          ...(extractedPatch.expectedCtc && !candidate.expectedCtc ? { expectedCtc: extractedPatch.expectedCtc } : {}),
+          ...(extractedPatch.noticePeriod && !candidate.noticePeriod ? { noticePeriod: extractedPatch.noticePeriod } : {}),
+          ...(extractedPatch.skills && !candidate.skills ? { skills: extractedPatch.skills } : {}),
+          ...(extractedPatch.experience && !candidate.experience ? { experience: extractedPatch.experience } : {}),
+          ...(extractedPatch.education && !candidate.education ? { education: extractedPatch.education } : {}),
+          ...(extractedPatch.location && !candidate.location ? { location: extractedPatch.location } : {}),
+        },
       });
     }
 
-    // Try auto-linking to a matching Open Vacancy
-    const haystack = `${bodyParsed.position} ${subject}`.toLowerCase();
-    const matchedJob = openJobs.find((j) => haystack.includes(j.title.toLowerCase()));
+    // Try auto-linking to a matching Open Vacancy (ignoring hyphen/spacing differences)
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const haystack = norm(`${bodyParsed.position} ${subject}`);
+    const matchedJob = openJobs.find((j) => {
+      const jt = norm(j.title);
+      return jt.length > 2 && haystack.includes(jt);
+    });
     if (matchedJob) {
       const existingApp = await db.application.findUnique({
         where: { candidateId_jobId: { candidateId: candidate.id, jobId: matchedJob.id } },

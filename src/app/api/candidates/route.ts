@@ -17,12 +17,19 @@ export async function GET(req: Request) {
               { skills: { contains: q } },
               { location: { contains: q } },
               { tags: { contains: q } },
+              { appliedPosition: { contains: q } },
+              { currentCompany: { contains: q } },
               { source: { contains: q } },
             ],
           }
         : undefined,
       orderBy: { createdAt: "desc" },
       include: {
+        applications: {
+          orderBy: { appliedAt: "desc" },
+          take: 1,
+          include: { job: { select: { id: true, title: true } } },
+        },
         _count: { select: { applications: true, testSubmissions: true, offerLetters: true } },
       },
     });
@@ -63,6 +70,7 @@ export async function POST(req: Request) {
         noticePeriod: str(body.noticePeriod),
         notes: str(body.notes),
         tags: str(body.tags),
+        appliedPosition: str(body.appliedPosition),
         source: str(body.source, "Manual"),
         approvalStatus: str(body.approvalStatus, "Pending"),
       },

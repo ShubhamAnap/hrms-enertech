@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { apiClient, TestSubmission, WorkspaceSetting } from "@/lib/client";
 import { formatDateTime } from "@/components/shared";
 import { EuplDossierView } from "@/components/eupl-dossier";
+import { AnswerValue, SubmissionExtrasSection } from "@/components/submission-answer-view";
 import { EuplFormData, mapAnswersToEuplFormData, normalizeEuplFormData } from "@/lib/eupl-form";
 
 export default function PrintSubmissionPage() {
@@ -122,7 +123,7 @@ export default function PrintSubmissionPage() {
 
         {/* Structured EUPL/HR/FR/01 Dossier (for Intro Forms) or Test Responses */}
         {isIntro ? (
-          <div className="mt-6">
+          <div className="mt-6 space-y-4">
             {(() => {
               let parsed: EuplFormData | null = null;
               if (sub.structuredFormJson) {
@@ -137,6 +138,7 @@ export default function PrintSubmissionPage() {
                 mapAnswersToEuplFormData(sub.answers || [], sub.candidate, sub.application?.job?.title || "");
               return <EuplDossierView data={dossier} printMode />;
             })()}
+            <SubmissionExtrasSection sub={sub} />
           </div>
         ) : (
           <div className="mt-6">
@@ -157,8 +159,8 @@ export default function PrintSubmissionPage() {
                   <tr key={a.id}>
                     <td className="border px-3 py-2 align-top text-slate-500">{idx + 1}</td>
                     <td className="border px-3 py-2 align-top font-medium">{a.questionText}</td>
-                    <td className="border px-3 py-2 align-top whitespace-pre-line">
-                      {a.answerText || "—"}
+                    <td className="border px-3 py-2 align-top">
+                      <AnswerValue value={a.answerText} />
                       {a.correctOption && (
                         <p className="mt-1 text-xs text-slate-500">
                           Expected: {a.correctOption} {a.isCorrect !== null && (a.isCorrect ? "✓" : "✗")}

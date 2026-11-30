@@ -5,10 +5,29 @@ import { ensureSystemDefaults } from "@/lib/seed";
 
 type IncomingAnswer = {
   question: string;
-  answer: string;
+  answer: unknown;
   correctAnswer?: string;
   marks?: number;
 };
+
+function stringifyAnswerValue(raw: unknown): string {
+  if (raw === null || raw === undefined) return "";
+  if (typeof raw === "string") return raw.trim();
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => stringifyAnswerValue(item))
+      .filter(Boolean)
+      .join(Array.isArray(raw[0]) ? " | " : ", ");
+  }
+  if (typeof raw === "object") {
+    return Object.entries(raw as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${stringifyAnswerValue(v)}`)
+      .filter((s) => !s.endsWith(": "))
+      .join("; ");
+  }
+  return String(raw).trim();
+}
 
 /**
  * POST /api/webhooks/google-form
@@ -41,15 +60,33 @@ export async function POST(req: Request) {
     const googleFormId = str(body.googleFormId).trim() || null;
     const rawAnswers = Array.isArray(body.answers) ? (body.answers as IncomingAnswer[]) : [];
 
-    // Extract Google Drive PDF resume URL if submitted in payload or any answer
+    // Normalize answer values cleanly (handles text, arrays, grids, multiple Drive URLs)
+    const normalizedAnswers = rawAnswers.map((a) => ({
+      ...a,
+      questionStr: str(a.question, "Field"),
+      answerStr: stringifyAnswerValue(a.answer),
+    }));
+
+    // Extract Google Drive / PDF resume URL (prefer explicit resume/cv upload over photo/other attachments)
     let externalResumeUrl = str(body.resumeUrl).trim();
-    if (!externalResumeUrl) {
-      const driveHit = rawAnswers.find(
+    const resumeExplicitHit = normalizedAnswers.find(
+      (a) =>
+        /resume|cv|biodata/i.test(a.questionStr) &&
+        /(https?:\/\/[^\s,]+)/i.test(a.answerStr)
+    );
+    if (resumeExplicitHit) {
+      const m = resumeExplicitHit.answerStr.match(/https?:\/\/[^\s,]+/i);
+      if (m) externalResumeUrl = m[0];
+    } else if (!externalResumeUrl) {
+      const pdfOrDriveHit = normalizedAnswers.find(
         (a) =>
-          /drive\.google\.com/i.test(String(a.answer || "")) ||
-          (/resume|cv|pdf/i.test(String(a.question || "")) && /^https?:\/\//i.test(String(a.answer || "")))
+          /\.pdf(\?|$)/i.test(a.answerStr) ||
+          /drive\.google\.com/i.test(a.answerStr)
       );
-      if (driveHit) externalResumeUrl = String(driveHit.answer).trim();
+      if (pdfOrDriveHit) {
+        const m = pdfOrDriveHit.answerStr.match(/https?:\/\/[^\s,]+/i);
+        if (m) externalResumeUrl = m[0];
+      }
     }
 
     if (!candidateEmail && !candidateName && !candidatePhone) {
@@ -78,10 +115,10 @@ export async function POST(req: Request) {
     }
 
     const findVal = (keywords: string[]) => {
-      const hit = rawAnswers.find((a) =>
-        keywords.some((k) => String(a.question || "").toLowerCase().includes(k))
+      const hit = normalizedAnswers.find((a) =>
+        keywords.some((k) => a.questionStr.toLowerCase().includes(k))
       );
-      return hit?.answer ? String(hit.answer).trim() : "";
+      return hit?.answerStr || "";
     };
 
     if (formType === "INFO_FORM") {
@@ -119,10 +156,11 @@ export async function POST(req: Request) {
     let score = typeof body.score === "number" ? body.score : 0;
     let maxScore = typeof body.maxScore === "number" ? body.maxScore : 0;
 
-    const answerRows = rawAnswers.map((a) => {
+    const answerRows = normalizedAnswers.map((a) => {
       const marks = typeof a.marks === "number" ? a.marks : formType === "INFO_FORM" ? 0 : 1;
       const correctAnswer = str(a.correctAnswer).trim();
-      const ans = str(a.answer).trim();
+      const ans = a.answerStr;
+      const isFileAnswer = /drive\.google\.com|\.(pdf|png|jpe?g|webp|docx?)(\?|$|,)/i.test(ans);
       let isCorrect: boolean | null = null;
       let marksAwarded = 0;
       if (correctAnswer) {
@@ -130,8 +168,8 @@ export async function POST(req: Request) {
         marksAwarded = isCorrect ? marks : 0;
       }
       return {
-        questionText: str(a.question, "Field"),
-        questionType: correctAnswer ? "MCQ" : "TEXT",
+        questionText: a.questionStr,
+        questionType: isFileAnswer ? "FILE" : correctAnswer ? "MCQ" : "TEXT",
         answerText: ans,
         correctOption: correctAnswer,
         isCorrect,
@@ -151,28 +189,53 @@ export async function POST(req: Request) {
       orderBy: { appliedAt: "desc" },
     });
 
-    const submission = await db.testSubmission.create({
-      data: {
-        token: `gf-${randomUUID()}`,
+    const pendingForms = await db.testSubmission.findMany({
+      where: {
         candidateId: candidate.id,
-        applicationId: latestApp?.id ?? null,
-        googleFormId,
+        ...(googleFormId ? { googleFormId } : {}),
         formType,
         source: "GOOGLE_FORM",
-        mode: "EMAIL",
-        title: formTitle,
-        externalResumeUrl,
-        status: "Submitted",
-        score,
-        maxScore,
-        percentage,
-        passed: formType === "APTITUDE_TEST" && maxScore > 0 ? percentage >= 60 : false,
-        needsManualReview: formType === "APTITUDE_TEST" && answerRows.some((r) => r.isCorrect === null),
-        rawAnswersJson: JSON.stringify(rawAnswers),
-        submittedAt: new Date(),
-        answers: { create: answerRows },
+        status: "Pending",
       },
+      orderBy: { createdAt: "desc" },
+      take: 2,
     });
+    const pendingMatch = pendingForms.length === 1 ? pendingForms[0] : undefined;
+
+    const submissionData = {
+      applicationId: pendingMatch ? pendingMatch.applicationId : latestApp?.id ?? null,
+      googleFormId: googleFormId || pendingMatch?.googleFormId || null,
+      formType,
+      source: "GOOGLE_FORM",
+      mode: "EMAIL",
+      title: formTitle,
+      externalResumeUrl,
+      status: "Submitted",
+      score,
+      maxScore,
+      percentage,
+      passed: formType === "APTITUDE_TEST" && maxScore > 0 ? percentage >= 60 : false,
+      needsManualReview: formType === "APTITUDE_TEST" && answerRows.some((r) => r.isCorrect === null),
+      rawAnswersJson: JSON.stringify(rawAnswers),
+      submittedAt: new Date(),
+    };
+
+    const submission = pendingMatch
+      ? await db.testSubmission.update({
+          where: { id: pendingMatch.id },
+          data: {
+            ...submissionData,
+            answers: { deleteMany: {}, create: answerRows },
+          },
+        })
+      : await db.testSubmission.create({
+          data: {
+            token: `gf-${randomUUID()}`,
+            candidateId: candidate.id,
+            ...submissionData,
+            answers: { create: answerRows },
+          },
+        });
 
     return json({ ok: true, candidateId: candidate.id, submissionId: submission.id, formType }, 201);
   });

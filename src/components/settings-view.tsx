@@ -61,6 +61,7 @@ export function SettingsView({
   const [wsBusy, setWsBusy] = useState(false);
   const [logoVersion, setLogoVersion] = useState(1);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [manualBusy, setManualBusy] = useState(false);
 
   const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -281,14 +282,24 @@ export function SettingsView({
   for (var i = 0; i < responses.length; i++) {
     var item = responses[i].getItem();
     var title = item.getTitle();
+    var itemType = item.getType();
     var raw = responses[i].getResponse();
-    var val = Array.isArray(raw) ? raw.join(", ") : String(raw || "");
+    var val = "";
 
-    // Capture Google Form File Upload (PDF resume) as Google Drive link
-    if (item.getType() === FormApp.ItemType.FILE_UPLOAD && Array.isArray(raw) && raw.length > 0) {
+    // Capture Google Form File Upload (PDF, Image, Doc, etc.) as Google Drive links
+    if (itemType === FormApp.ItemType.FILE_UPLOAD && Array.isArray(raw) && raw.length > 0) {
       var urls = raw.map(function(fileId) { return "https://drive.google.com/open?id=" + fileId; });
       val = urls.join(", ");
-      if (!resumeUrl) resumeUrl = urls[0];
+      var lowerTitle = title.toLowerCase();
+      if (!resumeUrl || lowerTitle.indexOf("resume") !== -1 || lowerTitle.indexOf("cv") !== -1) {
+        resumeUrl = urls[0];
+      }
+    } else if (Array.isArray(raw)) {
+      val = raw.map(function(cell) {
+        return Array.isArray(cell) ? cell.join(", ") : String(cell || "");
+      }).filter(Boolean).join(" | ");
+    } else {
+      val = String(raw || "");
     }
 
     answers.push({ question: title, answer: val });
@@ -298,9 +309,10 @@ export function SettingsView({
     if (!candidatePhone && (lower.indexOf("phone") !== -1 || lower.indexOf("mobile") !== -1 || lower.indexOf("whatsapp") !== -1)) candidatePhone = val;
   }
 
-  UrlFetchApp.fetch("${origin}/api/webhooks/google-form", {
+  var resp = UrlFetchApp.fetch("${origin}/api/webhooks/google-form", {
     method: "post",
     contentType: "application/json",
+    muteHttpExceptions: true,
     headers: { "x-webhook-secret": "${ws?.webhookSecret || "enertech-hr-webhook-2026"}" },
     payload: JSON.stringify({
       formType: "INFO_FORM", // Change to "APTITUDE_TEST" for Aptitude Test Google Forms
@@ -312,6 +324,7 @@ export function SettingsView({
       answers: answers
     })
   });
+  Logger.log("Enertech Sync (" + resp.getResponseCode() + "): " + resp.getContentText());
 }`;
 
   return (
@@ -325,7 +338,7 @@ export function SettingsView({
         <TabsList className="flex-wrap">
           <TabsTrigger value="channels">Channels (Gmail · Braninmine · Google Forms)</TabsTrigger>
           <TabsTrigger value="webhook">Google Form Auto-Sync Script</TabsTrigger>
-          <TabsTrigger value="branding">Enertech Branding & Logo</TabsTrigger>
+          <TabsTrigger value="branding">Branding &amp; HR Manual</TabsTrigger>
           <TabsTrigger value="templates">Email Templates</TabsTrigger>
           <TabsTrigger value="account">My Account</TabsTrigger>
         </TabsList>
@@ -711,6 +724,65 @@ export function SettingsView({
                     </Button>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Official One-Time HR Policy Manual PDF */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-muted/30 p-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">Official HR Policy Manual (PDF · One-Time Upload)</p>
+                <p className="text-xs text-muted-foreground">
+                  {ws?.hrManualKey
+                    ? `Active Manual: ${ws.hrManualName || "Enertech HR Manual.pdf"} — Shareable with candidates via single-use acknowledgement links.`
+                    : "Upload the Enertech HR Manual PDF once, then share single-use reading + agreement links from any candidate profile."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {ws?.hrManualKey && (
+                  <Button asChild size="sm" variant="outline">
+                    <a href="/api/settings/manual" target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Preview PDF
+                    </a>
+                  </Button>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                  {manualBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                  {ws?.hrManualKey ? "Replace HR Manual PDF" : "Upload HR Manual PDF"}
+                  <input
+                    type="file"
+                    accept=".pdf"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setManualBusy(true);
+                      try {
+                        await apiClient.uploadHrManual(f);
+                        toast.success("HR Policy Manual uploaded");
+                        loadAll();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Upload failed");
+                      } finally {
+                        setManualBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                {ws?.hrManualKey && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-red-600"
+                    onClick={async () => {
+                      await apiClient.deleteHrManual();
+                      toast.success("HR Manual removed");
+                      loadAll();
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
               </div>
             </div>
 

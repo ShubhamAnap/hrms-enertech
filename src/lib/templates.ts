@@ -17,6 +17,7 @@ export type TemplateVars = {
   interviewer?: string;
   joining_date?: string;
   ctc?: string;
+  manual_link?: string;
   company_name?: string;
   hr_email?: string;
 };
@@ -154,6 +155,23 @@ Thank you for applying and interviewing for {{job_title}} at {{company_name}}.
 While we appreciate your time and background, we will not be moving forward with your candidature for this opening at this time.
 
 Wishing you all the best ahead.
+
+Warm regards,
+Enertech HR Department
+enertechups.com`,
+  },
+  {
+    slug: "hr-manual-share",
+    name: "HR Policy Manual Acknowledgement (Single-Use Link)",
+    category: "Onboarding",
+    subject: "Enertech HR Policy Manual — Please Read & Acknowledge ({{job_title}})",
+    body: `Dear {{candidate_name}},
+
+Please read the official Enertech HR Policy Manual carefully using the single-use link below. After entering your email and reading through to the final page, click "I Agree" and submit your acknowledgement:
+
+{{manual_link}}
+
+(Note: This link can only be submitted once.)
 
 Warm regards,
 Enertech HR Department
