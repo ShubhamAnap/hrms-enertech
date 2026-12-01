@@ -313,7 +313,7 @@ export function SettingsView({
     method: "post",
     contentType: "application/json",
     muteHttpExceptions: true,
-    headers: { "x-webhook-secret": "${ws?.webhookSecret || "enertech-hr-webhook-2026"}" },
+    headers: { "x-webhook-secret": "${ws?.webhookSecret || ""}" },
     payload: JSON.stringify({
       formType: "INFO_FORM", // Change to "APTITUDE_TEST" for Aptitude Test Google Forms
       formTitle: FormApp.getActiveForm().getTitle(),
@@ -441,7 +441,7 @@ export function SettingsView({
                 type="button"
                 disabled={!gmail?.configured}
                 onClick={() => {
-                  window.location.href = "/api/gmail/auth";
+                  window.location.assign(new URL("/api/gmail/auth", window.location.origin));
                 }}
               >
                 <Mail className="mr-2 h-4 w-4" />

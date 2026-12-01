@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: Params) {
     const googleFormId = str(body.googleFormId).trim();
     const testId = str(body.testId).trim();
     const jobId = str(body.jobId).trim() || candidate.applications[0]?.jobId || null;
+    const primaryApp = jobId ? candidate.applications.find((app) => app.jobId === jobId) : undefined;
     const origin = getPublicOrigin(req);
 
     const setting = await db.workspaceSetting.findUnique({ where: { id: "default" } });
@@ -44,16 +45,26 @@ export async function POST(req: Request, { params }: Params) {
     let templateSlug = "candidate-info-form";
 
     if (formType === "INTRO" || formType === "GOOGLE_FORM") {
-      if (googleFormId && googleFormId !== "__BUILTIN_EUPL__") {
+      if (testId) {
+        const form = await db.aptitudeTest.findUnique({ where: { id: testId } });
+        if (!form?.active || form.purpose !== "INFO_FORM") throw new ApiError(404, "Selected built-in intro form not found");
+        const token = randomUUID().replace(/-/g, "").slice(0, 18);
+        const sub = await db.testSubmission.create({
+          data: { token, candidateId: id, applicationId: primaryApp?.id ?? null, testId, formType: "INFO_FORM", source: "BUILTIN", mode: "EMAIL", title: form.title, status: "Pending" },
+        });
+        submissionId = sub.id;
+        generatedLink = `${origin}/test/${token}`;
+        selectedFormName = form.title;
+      } else if (googleFormId && googleFormId !== "__BUILTIN_EUPL__") {
         const gf = await db.googleFormConfig.findUnique({ where: { id: googleFormId } });
-        if (!gf) throw new ApiError(404, "Selected Google Form not found");
+        if (!gf?.active || gf.purpose !== "INFO_FORM") throw new ApiError(404, "Selected Google Form not found");
         generatedLink = gf.formUrl;
         selectedFormName = gf.name;
         const sub = await db.testSubmission.create({
           data: {
             token: `gf-${randomUUID().slice(0, 14)}`,
             candidateId: id,
-            applicationId: candidate.applications[0]?.id ?? null,
+            applicationId: primaryApp?.id ?? null,
             googleFormId: gf.id,
             formType: "INFO_FORM",
             source: "GOOGLE_FORM",
@@ -75,7 +86,7 @@ export async function POST(req: Request, { params }: Params) {
             data: {
               token: `gf-${randomUUID().slice(0, 14)}`,
               candidateId: id,
-              applicationId: candidate.applications[0]?.id ?? null,
+              applicationId: primaryApp?.id ?? null,
               googleFormId: defaultIntro.id,
               formType: "INFO_FORM",
               source: "GOOGLE_FORM",
@@ -98,7 +109,7 @@ export async function POST(req: Request, { params }: Params) {
           data: {
             token,
             candidateId: id,
-            applicationId: candidate.applications[0]?.id ?? null,
+            applicationId: primaryApp?.id ?? null,
             formType: "INFO_FORM",
             source: "BUILTIN",
             mode: "EMAIL",
@@ -115,14 +126,14 @@ export async function POST(req: Request, { params }: Params) {
       templateSlug = "aptitude-test-invite";
       if (googleFormId) {
         const gf = await db.googleFormConfig.findUnique({ where: { id: googleFormId } });
-        if (!gf) throw new ApiError(404, "Selected Aptitude Test Google Form not found");
+        if (!gf?.active || gf.purpose !== "APTITUDE_TEST") throw new ApiError(404, "Selected Aptitude Test Google Form not found");
         generatedLink = gf.formUrl;
         selectedFormName = gf.name;
         const sub = await db.testSubmission.create({
           data: {
             token: `gf-${randomUUID().slice(0, 14)}`,
             candidateId: id,
-            applicationId: candidate.applications[0]?.id ?? null,
+            applicationId: primaryApp?.id ?? null,
             googleFormId: gf.id,
             formType: "APTITUDE_TEST",
             source: "GOOGLE_FORM",
@@ -134,14 +145,14 @@ export async function POST(req: Request, { params }: Params) {
         submissionId = sub.id;
       } else if (testId) {
         const test = await db.aptitudeTest.findUnique({ where: { id: testId } });
-        if (!test) throw new ApiError(404, "Aptitude test not found");
+        if (!test?.active || test.purpose !== "APTITUDE_TEST") throw new ApiError(404, "Aptitude test not found");
         const token = randomUUID().replace(/-/g, "").slice(0, 18);
         const mode = str(body.mode, "EMAIL").toUpperCase() === "WALKIN" ? "WALKIN" : "EMAIL";
         const sub = await db.testSubmission.create({
           data: {
             token,
             candidateId: id,
-            applicationId: candidate.applications[0]?.id ?? null,
+            applicationId: primaryApp?.id ?? null,
             testId,
             formType: "APTITUDE_TEST",
             source: "BUILTIN",
@@ -163,20 +174,19 @@ export async function POST(req: Request, { params }: Params) {
       approvedAt: new Date(),
     };
     if (formType === "INTRO" || formType === "GOOGLE_FORM") {
-      candidateUpdate.introStatus = "Approved & Sent";
+      candidateUpdate.introStatus = "Link ready";
     } else if (formType === "TEST" || formType === "BUILTIN_TEST") {
-      candidateUpdate.testStatus = "Approved & Sent";
+      candidateUpdate.testStatus = "Link ready";
       if (selectedFormName) candidateUpdate.assignedTestName = selectedFormName;
     }
 
     await db.candidate.update({ where: { id }, data: candidateUpdate });
 
     // Move linked application stage if appropriate
-    const primaryApp = candidate.applications[0];
     if (primaryApp) {
       const targetStage =
         formType === "TEST" || formType === "BUILTIN_TEST"
-          ? "Aptitude Test"
+          ? ["Applied", "Screening"].includes(primaryApp.stage) ? "Aptitude Test" : null
           : primaryApp.stage === "Applied"
             ? "Screening"
             : null;
@@ -257,6 +267,11 @@ export async function POST(req: Request, { params }: Params) {
           },
         });
       }
+    }
+
+    if (emailSent) {
+      const field = formType === "INTRO" || formType === "GOOGLE_FORM" ? "introStatus" : "testStatus";
+      await db.candidate.updateMany({ where: { id, [field]: "Link ready" }, data: { [field]: "Approved & Sent" } });
     }
 
     return json({

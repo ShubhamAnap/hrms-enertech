@@ -2,9 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   reactStrictMode: false,
   // Hide the Next.js dev-tools indicator so demos/screenshots stay clean.
   devIndicators: false,

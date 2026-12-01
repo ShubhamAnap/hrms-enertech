@@ -1,15 +1,9 @@
+import { prepareQuestions } from "@/lib/test-questions";
 import { db } from "@/lib/db";
 import { ApiError, handle, json, readJson, requireAuth, str } from "@/lib/api";
 
 type Params = { params: Promise<{ id: string }> };
 
-type QuestionInput = {
-  question: string;
-  type: "MCQ" | "TEXT";
-  options?: string[];
-  correctOption?: string;
-  marks?: number;
-};
 
 /** GET /api/tests/:id — single test with ordered questions */
 export async function GET(req: Request, { params }: Params) {
@@ -40,16 +34,15 @@ export async function PUT(req: Request, { params }: Params) {
     const title = "title" in body ? str(body.title).trim() : existing.title;
     if (!title) throw new ApiError(400, "Test title is required");
 
-    const questions = Array.isArray(body.questions) ? (body.questions as QuestionInput[]) : null;
+    const questions = "questions" in body ? prepareQuestions(body.questions) : null;
 
-    if (questions) {
-      await db.testQuestion.deleteMany({ where: { testId: id } });
-    }
 
     const updated = await db.aptitudeTest.update({
       where: { id },
       data: {
         title,
+        purpose: body.purpose === "INFO_FORM" || body.purpose === "APTITUDE_TEST" ? body.purpose : existing.purpose,
+        showScore: typeof body.showScore === "boolean" ? body.showScore : existing.showScore,
         roleTag: "roleTag" in body ? str(body.roleTag) : existing.roleTag,
         description: "description" in body ? str(body.description) : existing.description,
         durationMinutes: "durationMinutes" in body ? Math.max(5, Number(body.durationMinutes) || 30) : existing.durationMinutes,
@@ -58,16 +51,8 @@ export async function PUT(req: Request, { params }: Params) {
         ...(questions
           ? {
               questions: {
-                create: questions
-                  .filter((q) => q.question && q.question.trim())
-                  .map((q, idx) => ({
-                    orderIndex: idx,
-                    question: q.question.trim(),
-                    type: q.type === "TEXT" ? "TEXT" : "MCQ",
-                    optionsJson: JSON.stringify(Array.isArray(q.options) ? q.options.filter(Boolean) : []),
-                    correctOption: str(q.correctOption).trim(),
-                    marks: Math.max(1, Number(q.marks) || 1),
-                  })),
+                deleteMany: {},
+                create: questions,
               },
             }
           : {}),

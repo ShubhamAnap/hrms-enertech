@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
-  BookOpenCheck,
+  ChevronDown,
   Briefcase,
   CalendarDays,
   CheckCircle2,
@@ -14,7 +14,6 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FileText,
-  GraduationCap,
   Loader2,
   Lock,
   Mail,
@@ -42,7 +41,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InterviewFormDialog } from "@/components/interview-form-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ALL_STAGES, APPROVAL_STATUS_STYLES } from "@/lib/constants";
 import { apiClient, AptitudeTest, Candidate, CandidateDetail, GoogleFormConfig, Interview, TestSubmission } from "@/lib/client";
@@ -86,7 +86,8 @@ function CandidateInlineApproveBar({
 }) {
   const introForms = googleForms.filter((g) => g.purpose === "INFO_FORM" && g.active);
   const testForms = googleForms.filter((g) => g.purpose === "APTITUDE_TEST" && g.active);
-  const activeBuiltin = builtinTests.filter((t) => t.active);
+  const activeBuiltin = builtinTests.filter((t) => t.active && t.purpose !== "INFO_FORM");
+  const builtinIntro = builtinTests.find((t) => t.active && t.purpose === "INFO_FORM");
 
   const defaultFormType = candidate.introStatus === "Submitted" ? "TEST" : "INTRO";
   const [formType, setFormType] = useState<"INTRO" | "TEST">(defaultFormType);
@@ -111,11 +112,11 @@ function CandidateInlineApproveBar({
     try {
       const gfId =
         formType === "INTRO"
-          ? introForms[0]?.id
+          ? builtinIntro ? undefined : introForms[0]?.id
           : selectedTest.startsWith("gf:")
             ? selectedTest.slice(3)
             : undefined;
-      const testId = formType === "TEST" && selectedTest.startsWith("bi:") ? selectedTest.slice(3) : undefined;
+      const testId = formType === "INTRO" ? builtinIntro?.id : selectedTest.startsWith("bi:") ? selectedTest.slice(3) : undefined;
 
       const res = await apiClient.approveCandidate(candidate.id, {
         formType,
@@ -428,7 +429,53 @@ export function CandidatesView({ onNavigate }: { onNavigate: (state: NavState) =
   );
 }
 
-/* --------------------- Candidate Staged Dossier Detail --------------------- */
+function HiringStage({ number, title, status, action, onAction, children }: {
+  number: number;
+  title: string;
+  status: string;
+  action?: string;
+  onAction?: () => void;
+  children?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = `stage-${number}-details`;
+  return (
+    <li className="px-4 py-3 sm:px-5">
+      <div className="grid min-h-8 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 @xl:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_10rem]">
+        <span className="row-span-2 grid size-7 self-start place-items-center rounded-full bg-muted text-xs font-semibold tabular-nums @xl:row-span-1 @xl:self-center">
+          {number}
+        </span>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <span className="col-start-2 text-sm text-muted-foreground @xl:col-start-auto">{status}</span>
+        {action && (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-expanded={onAction ? undefined : expanded}
+            aria-controls={onAction ? undefined : panelId}
+            onClick={onAction ?? (() => setExpanded(!expanded))}
+            className="col-start-2 mt-1 justify-self-start @xl:col-start-auto @xl:mt-0 @xl:w-full"
+          >
+            {action}
+            {!onAction && <ChevronDown aria-hidden className={cn("size-3.5", expanded && "rotate-180")} />}
+          </Button>
+        )}
+      </div>
+      {action && !onAction && (
+        <div id={panelId} hidden={!expanded} className="mt-3 space-y-3 border-t pt-3">
+          {expanded && children}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function formStatus(status: Candidate["introStatus"], submissions: TestSubmission[]) {
+  if (status === "Submitted" || submissions.some((s) => s.status !== "Pending")) return "Submitted";
+  if (status === "Link ready") return "Link ready";
+  if (status === "Approved & Sent" || submissions.length) return "Awaiting response";
+  return "Not sent";
+}
 
 export function CandidateDetailView({
   candidateId,
@@ -454,6 +501,8 @@ export function CandidateDetailView({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [extractBusy, setExtractBusy] = useState(false);
   const [manualBusy, setManualBusy] = useState(false);
+  const [interviewAppId, setInterviewAppId] = useState<string | null>(null);
+  const [allEmails, setAllEmails] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -520,67 +569,23 @@ export function CandidateDetailView({
   const introSubmissions = candidate.testSubmissions.filter((s) => s.formType === "INFO_FORM");
   const testSubmissions = candidate.testSubmissions.filter((s) => s.formType !== "INFO_FORM");
   const manualAcks = candidate.hrManualAcks ?? [];
-  const latestAcceptedManual = manualAcks.find((m) => m.status === "Accepted");
-
-  const scrollToStage = (stageId: string) => {
-    document.getElementById(stageId)?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-
-  const firstSubmittedIntro = introSubmissions.find((s) => s.status !== "Pending");
-  const firstSubmittedTest = testSubmissions.find((s) => s.status !== "Pending");
-
-  const stageSteps = [
-    { label: "1. Applied", targetId: "stage-1", state: "done" as const },
-    {
-      label: "2. Intro Form",
-      targetId: "stage-2",
-      submissionId: firstSubmittedIntro?.id,
-      state:
-        candidate.introStatus === "Submitted" || Boolean(firstSubmittedIntro)
-          ? ("done" as const)
-          : candidate.introStatus === "Approved & Sent" || introSubmissions.length > 0
-            ? ("active" as const)
-            : ("pending" as const),
-    },
-    {
-      label: "3. Aptitude Test",
-      targetId: "stage-3",
-      submissionId: firstSubmittedTest?.id,
-      state:
-        candidate.testStatus === "Submitted" || Boolean(firstSubmittedTest)
-          ? ("done" as const)
-          : candidate.testStatus === "Approved & Sent" || testSubmissions.length > 0
-            ? ("active" as const)
-            : ("pending" as const),
-    },
-    {
-      label: "4. Interview",
-      targetId: "stage-4",
-      state: interviews.some((i) => i.status === "Completed")
-        ? ("done" as const)
-        : interviews.length > 0
-          ? ("active" as const)
-          : ("pending" as const),
-    },
-    {
-      label: "5. Joining Letter",
-      targetId: "stage-5",
-      state: candidate.offerLetters.some((o) => o.status === "Sent" || o.status === "Accepted")
-        ? ("done" as const)
-        : candidate.offerLetters.length > 0
-          ? ("active" as const)
-          : ("pending" as const),
-    },
-    {
-      label: "6. HR Manual",
-      targetId: "stage-6",
-      state: latestAcceptedManual
-        ? ("done" as const)
-        : manualAcks.length > 0
-          ? ("active" as const)
-          : ("pending" as const),
-    },
+  const latestAcceptedManual = manualAcks
+    .filter((ack) => ack.status === "Accepted")
+    .sort((a, b) => (b.acceptedAt ?? "").localeCompare(a.acceptedAt ?? ""))[0];
+  const activeApplications = candidate.applications.filter((app) => app.status === "Active");
+  const skills = splitList(candidate.skills);
+  const details = [
+    ["Qualification", candidate.qualification],
+    ["Experience", candidate.experience],
+    ["Current company", candidate.currentCompany],
+    ["Current CTC", candidate.currentCtc || candidate.salary],
+    ["Expected CTC", candidate.expectedCtc],
+    ["Notice period", candidate.noticePeriod],
   ];
+  let manualStatus = manualAcks.length ? "Awaiting acknowledgement" : "No link created";
+  if (latestAcceptedManual) {
+    manualStatus = latestAcceptedManual.acceptedAt ? `Accepted · ${formatDate(latestAcceptedManual.acceptedAt)}` : "Accepted";
+  }
 
   return (
     <div className="space-y-5">
@@ -588,14 +593,14 @@ export function CandidateDetailView({
         <ArrowLeft className="mr-2 h-4 w-4" /> Back to Candidates
       </Button>
 
-      {/* Candidate Header + Visual Stage Stepper */}
+      {/* Candidate header */}
       <div className="rounded-xl border bg-card p-5 shadow-sm space-y-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <Avatar name={candidate.name} className="h-14 w-14 rounded-2xl text-lg" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{candidate.name}</h1>
+                <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">{candidate.name}</h1>
                 <Badge variant="secondary">{candidate.source}</Badge>
                 {(primaryApp?.job?.title || candidate.appliedPosition) && (
                   <Badge className="bg-[#0A2463] text-white hover:bg-[#0A2463] gap-1">
@@ -606,7 +611,7 @@ export function CandidateDetailView({
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 {candidate.email && (
-                  <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5" /> {candidate.email}</span>
+                  <span className="flex items-center gap-1"><Mail className="h-3.5 w-3.5 shrink-0" /> <span className="[overflow-wrap:anywhere]">{candidate.email}</span></span>
                 )}
                 {candidate.phone && (
                   <span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" /> {candidate.phone}</span>
@@ -635,351 +640,250 @@ export function CandidateDetailView({
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
               <Pencil className="mr-1.5 h-4 w-4" /> Edit
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 text-red-600 hover:bg-red-50" onClick={() => setDeleteOpen(true)}>
+            <Button variant="outline" size="icon" className="h-8 w-8 text-red-600 hover:bg-red-50" aria-label="Delete candidate" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
         </div>
-
-        {/* Clickable 6-Stage Progress Strip */}
-        <div className="grid grid-cols-2 gap-2 border-t pt-4 sm:grid-cols-3 lg:grid-cols-6">
-          {stageSteps.map((st) => (
-            <button
-              key={st.label}
-              type="button"
-              onClick={() => {
-                scrollToStage(st.targetId);
-                if (st.submissionId) setViewSubId(st.submissionId);
-              }}
-              className={cn(
-                "flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-all hover:shadow-xs cursor-pointer",
-                st.state === "done"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70"
-                  : st.state === "active"
-                    ? "border-blue-200 bg-blue-50 text-primary hover:bg-blue-100/70"
-                    : "bg-muted/40 text-muted-foreground hover:bg-muted/70"
-              )}
-            >
-              <span>{st.label}</span>
-              {st.state === "done" && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
-            </button>
-          ))}
-        </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Left column: Candidate Snapshot & Resumes */}
-        <div className="space-y-4">
-          <div className="rounded-xl border bg-card p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Candidate Snapshot</h2>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs text-primary"
-                disabled={extractBusy}
-                onClick={async () => {
-                  setExtractBusy(true);
-                  try {
-                    const updated = await apiClient.extractCandidateSnapshot(candidate.id);
-                    setCandidate(updated);
-                    toast.success("Synced Snapshot & Resume from Notes / PDF");
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Could not extract snapshot");
-                  } finally {
-                    setExtractBusy(false);
-                  }
-                }}
-              >
-                {extractBusy ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <RefreshCw className="mr-1 h-3 w-3" />}
-                Sync Snapshot
-              </Button>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2.2fr)]">
+        <aside className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Candidate details</h2>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs text-primary"
+              disabled={extractBusy}
+              onClick={async () => {
+                setExtractBusy(true);
+                try {
+                  const updated = await apiClient.extractCandidateSnapshot(candidate.id);
+                  setCandidate(updated);
+                  toast.success("Synced Snapshot & Resume from Notes / PDF");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not extract snapshot");
+                } finally {
+                  setExtractBusy(false);
+                }
+              }}
+            >
+              {extractBusy ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <RefreshCw className="mr-1 h-3 w-3" />}
+              Sync snapshot
+            </Button>
+          </div>
+          <dl className="mt-4 space-y-2.5 text-sm">
+            {details.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="text-right font-medium [overflow-wrap:anywhere]">{value || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 divide-y border-t text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+              <span className="font-medium">Skills</span>
+              <div className="flex flex-wrap gap-1">
+                {skills.length ? skills.map((s) => <Badge key={s} variant="secondary">{s}</Badge>) : <span className="text-muted-foreground">—</span>}
+              </div>
             </div>
-            <dl className="mt-4 space-y-2.5 text-sm">
-              <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Qualification</dt>
-                <dd className="text-right font-medium">{candidate.qualification || "—"}</dd>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+              <span className="font-medium">Education</span>
+              <span className="[overflow-wrap:anywhere]">{candidate.education || "—"}</span>
+            </div>
+            <div className="space-y-2 pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium">Résumé</span>
+                {!candidate.resume && !candidate.externalResumeUrl && <span className="text-muted-foreground">None attached</span>}
               </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Experience</dt>
-                <dd className="text-right font-medium">{candidate.experience || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Current Company</dt>
-                <dd className="text-right font-medium">{candidate.currentCompany || "—"}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Current / Expected CTC</dt>
-                <dd className="text-right font-medium">
-                  {candidate.currentCtc || candidate.salary || "—"} / {candidate.expectedCtc || "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Notice Period</dt>
-                <dd className="text-right font-medium">{candidate.noticePeriod || "—"}</dd>
-              </div>
-            </dl>
-            <Separator className="my-4" />
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Skills</h3>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {splitList(candidate.skills).length ? (
-                splitList(candidate.skills).map((s) => <Badge key={s} variant="secondary" className="font-normal">{s}</Badge>)
-              ) : (
-                <span className="text-sm text-muted-foreground">No skills listed</span>
+              {candidate.resume && (
+                <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+                  <FileText className="h-5 w-5 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{candidate.resumeName || "Resume"}</p>
+                  </div>
+                  <a
+                    href={apiClient.resumeUrl(candidate.resume)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-accent"
+                  >
+                    <Download className="h-3.5 w-3.5" /> View
+                  </a>
+                </div>
+              )}
+              {candidate.externalResumeUrl && (
+                <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50/40 px-3 py-2.5">
+                  <FileText className="h-5 w-5 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">Intro Form PDF Resume</p>
+                  </div>
+                  <a
+                    href={candidate.externalResumeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-white px-2.5 text-xs font-medium text-primary hover:bg-accent"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Open PDF
+                  </a>
+                </div>
               )}
             </div>
-            <Separator className="my-4" />
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              <GraduationCap className="h-4 w-4" /> Education
-            </h3>
-            <p className="mt-1.5 text-sm">{candidate.education || "No education details"}</p>
           </div>
+        </aside>
 
-          <div className="rounded-xl border bg-card p-5 shadow-sm space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Resume (PDF)</h2>
-            {candidate.resume && (
-              <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
-                <FileText className="h-5 w-5 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{candidate.resumeName || "Resume"}</p>
-                </div>
-                <a
-                  href={apiClient.resumeUrl(candidate.resume)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium hover:bg-accent"
-                >
-                  <Download className="h-3.5 w-3.5" /> View
-                </a>
-              </div>
-            )}
-            {candidate.externalResumeUrl && (
-              <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50/40 px-3 py-2.5">
-                <FileText className="h-5 w-5 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">Intro Form PDF Resume</p>
-                </div>
-                <a
-                  href={candidate.externalResumeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-white px-2.5 text-xs font-medium text-primary hover:bg-accent"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> Open PDF
-                </a>
-              </div>
-            )}
-            {!candidate.resume && !candidate.externalResumeUrl && (
-              <p className="text-sm text-muted-foreground">No resume attached yet.</p>
-            )}
-          </div>
-
-          <div className="rounded-xl border bg-card p-5 shadow-sm">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Notes / Email Log</h2>
-            <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-              {candidate.notes || "No notes."}
-            </p>
-          </div>
-        </div>
-
-        {/* Right column: Sequential Stage-by-Stage Output Dossier */}
-        <div className="space-y-4 lg:col-span-2">
-          {/* STAGE 1: Application & Vacancy */}
-          <div id="stage-1" className="rounded-xl border bg-card p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary text-primary-foreground">Stage 1</Badge>
-                <h2 className="font-semibold">Application &amp; Vacancy</h2>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setAddJobOpen(true)}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Link Vacancy
-              </Button>
-            </div>
-            {candidate.applications.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                {candidate.appliedPosition ? (
-                  <>
-                    Applied Position: <span className="font-semibold text-foreground">{candidate.appliedPosition}</span> · Click{" "}
-                    <strong>+ Link Vacancy</strong> to attach a matching Vacancy and track pipeline stages.
-                  </>
-                ) : (
-                  "Not linked to a vacancy yet."
-                )}
-              </p>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {candidate.applications.map((app) => (
-                  <div key={app.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-                    <div>
-                      <button
-                        className="text-left text-sm font-medium hover:underline"
-                        onClick={() => onNavigate({ view: "job-detail", jobId: app.job.id })}
-                      >
-                        {app.job.title}
-                      </button>
-                      <p className="text-xs text-muted-foreground">
-                        {app.job.location || "—"} · Applied {formatDate(app.appliedAt)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StageBadge stage={app.stage} />
-                      <Select value={app.stage} onValueChange={(s) => moveStage(app.id, s)}>
-                        <SelectTrigger className="h-7 w-36 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ALL_STAGES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
+        <div key={candidate.id} className="min-w-0 space-y-4">
+          <section className="@container rounded-xl border bg-card shadow-sm [overflow-wrap:anywhere]" aria-labelledby="hiring-stages">
+            <h2 id="hiring-stages" className="border-b px-4 py-4 font-semibold sm:px-5">Hiring stages</h2>
+            <ol className="divide-y">
+              <HiringStage
+                number={1}
+                title="Application & vacancy"
+                status={primaryApp ? `${candidate.applications.length} linked` : "No vacancy linked"}
+                action={primaryApp ? "View vacancies" : "Link vacancy"}
+                onAction={primaryApp ? undefined : () => setAddJobOpen(true)}
+              >
+                {primaryApp && (
+                  <div className="space-y-2">
+                    <Button variant="ghost" size="sm" onClick={() => setAddJobOpen(true)}>
+                      <Plus className="mr-1 h-3.5 w-3.5" /> Link Vacancy
+                    </Button>
+                    {candidate.applications.map((app) => (
+                      <div key={app.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                        <div>
+                          <button
+                            className="text-left text-sm font-medium hover:underline"
+                            onClick={() => onNavigate({ view: "job-detail", jobId: app.job.id })}
+                          >
+                            {app.job.title}
+                          </button>
+                          <p className="text-xs text-muted-foreground">
+                            {app.job.location || "—"} · Applied {formatDate(app.appliedAt)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StageBadge stage={app.stage} />
+                          <Select value={app.stage} onValueChange={(s) => moveStage(app.id, s)}>
+                            <SelectTrigger className="h-7 w-36 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {ALL_STAGES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                )}
+              </HiringStage>
 
-          {/* STAGE 2: Intro Form Output */}
-          <div id="stage-2" className="rounded-xl border bg-card p-5 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary text-primary-foreground">Stage 2</Badge>
-                <h2 className="font-semibold">Intro + PDF Resume Form Output</h2>
-                <Badge variant="outline" className={APPROVAL_STATUS_STYLES[candidate.introStatus]}>
-                  {candidate.introStatus}
-                </Badge>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setImportEuplOpen(true)}>
-                  <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" /> Import CSV
-                </Button>
+              <HiringStage number={2} title="Intro form" status={formStatus(candidate.introStatus, introSubmissions)} action="Form details">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setImportEuplOpen(true)}>
+                    <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" /> Import CSV
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setApproveDefaultType("INTRO");
+                      setApproveOpen(true);
+                    }}
+                  >
+                    <Send className="mr-1.5 h-3.5 w-3.5" /> Send Intro
+                  </Button>
+                </div>
+                {introSubmissions.map((s) => {
+                  const pendingUrl =
+                    s.source === "BUILTIN"
+                      ? `${typeof window !== "undefined" ? window.location.origin : ""}/${s.testId ? "test" : "form"}/${s.token}`
+                      : s.googleForm?.formUrl || "";
+                  if (s.status === "Pending") {
+                    return (
+                      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/40 px-4 py-3 text-sm">
+                        <div>
+                          <p className="font-medium">{s.title}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Pending response · {s.source === "GOOGLE_FORM" ? "Google Form" : s.testId ? "Built-in intro form" : "Built-in EUPL/HR/FR/01"}
+                          </p>
+                        </div>
+                        {pendingUrl && (
+                          <div className="flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                navigator.clipboard.writeText(pendingUrl);
+                                toast.success("Intro form link copied");
+                              }}
+                            >
+                              <Copy className="mr-1 h-3.5 w-3.5" /> Copy Link
+                            </Button>
+                            <Button asChild size="sm" variant="outline">
+                              <a href={pendingUrl} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="mr-1 h-3.5 w-3.5" /> Open Form
+                              </a>
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={s.id}
+                      className="cursor-pointer rounded-xl border border-blue-100 bg-blue-50/20 p-4 space-y-2.5 transition-colors hover:border-blue-300"
+                      onClick={() => setViewSubId(s.id)}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <img src="/api/settings/logo" alt="EnerTech" className="h-7 w-auto max-w-[110px] object-contain" />
+                          <div>
+                            <p className="font-semibold text-sm">{s.title}</p>
+                            <p className="text-xs text-muted-foreground">Submitted {formatDateTime(s.submittedAt)}</p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {s.externalResumeUrl && (
+                            <Button asChild size="sm" variant="outline">
+                              <a href={s.externalResumeUrl} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="mr-1 h-3.5 w-3.5" /> PDF Resume
+                              </a>
+                            </Button>
+                          )}
+                          <Button size="sm" onClick={() => setViewSubId(s.id)}>
+                            <Eye className="mr-1 h-3.5 w-3.5" /> View Output
+                          </Button>
+                          <Button asChild size="sm" variant="outline">
+                            <a href={`/print/submission/${s.id}`} target="_blank" rel="noopener noreferrer">
+                              <Printer className="mr-1 h-3.5 w-3.5" /> Print
+                            </a>
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setEmailSub(s)} disabled={!candidate.email}>
+                            <Mail className="mr-1 h-3.5 w-3.5" /> Email
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </HiringStage>
+
+              <HiringStage number={3} title="Aptitude test" status={formStatus(candidate.testStatus, testSubmissions)} action="Test details">
+                {candidate.assignedTestName && <p className="text-sm">{candidate.assignedTestName}</p>}
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setApproveDefaultType("INTRO");
+                    setApproveDefaultType("TEST");
                     setApproveOpen(true);
                   }}
                 >
-                  <Send className="mr-1.5 h-3.5 w-3.5" /> Send Intro
+                  <Send className="mr-1.5 h-3.5 w-3.5" /> Choose Test &amp; Send
                 </Button>
-              </div>
-            </div>
-
-            {introSubmissions.length === 0 ? (
-              <p className="py-2 text-sm text-muted-foreground">
-                {candidate.introStatus === "Approved & Sent"
-                  ? "Intro form sent — awaiting candidate submission (or click Import CSV to upload response)."
-                  : "Not sent yet. Click Send Intro above."}
-              </p>
-            ) : (
-              introSubmissions.map((s) => {
-                const pendingUrl =
-                  s.source === "BUILTIN"
-                    ? `${typeof window !== "undefined" ? window.location.origin : ""}/form/${s.token}`
-                    : s.googleForm?.formUrl || "";
-                if (s.status === "Pending") {
-                  return (
-                    <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/40 px-4 py-3 text-sm">
-                      <div>
-                        <p className="font-medium">{s.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          Pending candidate submission · {s.source === "GOOGLE_FORM" ? "Google Form (requires Apps Script webhook on live HTTPS)" : "Built-in EUPL/HR/FR/01"}
-                        </p>
-                      </div>
-                      {pendingUrl && (
-                        <div className="flex gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              navigator.clipboard.writeText(pendingUrl);
-                              toast.success("Intro form link copied");
-                            }}
-                          >
-                            <Copy className="mr-1 h-3.5 w-3.5" /> Copy Link
-                          </Button>
-                          <Button asChild size="sm" variant="outline">
-                            <a href={pendingUrl} target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="mr-1 h-3.5 w-3.5" /> Open Form
-                            </a>
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                }
-
-                return (
-                  <div
-                    key={s.id}
-                    className="cursor-pointer rounded-xl border border-blue-100 bg-blue-50/20 p-4 space-y-2.5 transition-colors hover:border-blue-300"
-                    onClick={() => setViewSubId(s.id)}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <img src="/api/settings/logo" alt="EnerTech" className="h-7 w-auto max-w-[110px] object-contain" />
-                        <div>
-                          <p className="font-semibold text-sm">{s.title}</p>
-                          <p className="text-xs text-muted-foreground">Submitted {formatDateTime(s.submittedAt)}</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        {s.externalResumeUrl && (
-                          <Button asChild size="sm" variant="outline">
-                            <a href={s.externalResumeUrl} target="_blank" rel="noopener noreferrer">
-                              <ExternalLink className="mr-1 h-3.5 w-3.5" /> PDF Resume
-                            </a>
-                          </Button>
-                        )}
-                        <Button size="sm" onClick={() => setViewSubId(s.id)}>
-                          <Eye className="mr-1 h-3.5 w-3.5" /> View Output
-                        </Button>
-                        <Button asChild size="sm" variant="outline">
-                          <a href={`/print/submission/${s.id}`} target="_blank" rel="noopener noreferrer">
-                            <Printer className="mr-1 h-3.5 w-3.5" /> Print
-                          </a>
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setEmailSub(s)} disabled={!candidate.email}>
-                          <Mail className="mr-1 h-3.5 w-3.5" /> Email
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* STAGE 3: Aptitude Test Output */}
-          <div id="stage-3" className="rounded-xl border bg-card p-5 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary text-primary-foreground">Stage 3</Badge>
-                <h2 className="font-semibold">Role Aptitude Test Output</h2>
-                <Badge variant="outline" className={APPROVAL_STATUS_STYLES[candidate.testStatus]}>
-                  {candidate.testStatus}
-                </Badge>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setApproveDefaultType("TEST");
-                  setApproveOpen(true);
-                }}
-              >
-                <Send className="mr-1.5 h-3.5 w-3.5" /> Choose Test &amp; Send
-              </Button>
-            </div>
-
-            {testSubmissions.length === 0 ? (
-              <p className="py-2 text-sm text-muted-foreground">
-                {candidate.testStatus === "Approved & Sent"
-                  ? `Test (${candidate.assignedTestName || "Assigned"}) sent — awaiting candidate submission.`
-                  : "No test assigned yet. Click Choose Test & Send above."}
-              </p>
-            ) : (
-              <div className="space-y-3">
                 {testSubmissions.map((s) => {
                   const pendingUrl =
                     s.source === "BUILTIN"
@@ -1055,136 +959,107 @@ export function CandidateDetailView({
                     </div>
                   );
                 })}
-              </div>
-            )}
-          </div>
+              </HiringStage>
 
-          {/* STAGE 4, STAGE 5 & STAGE 6: Interviews, Joining Letter & HR Manual */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <div id="stage-4" className="rounded-xl border bg-card p-5 shadow-sm">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary text-primary-foreground">Stage 4</Badge>
-                <h2 className="font-semibold text-sm">Interviews ({interviews.length})</h2>
-              </div>
-              {interviews.length === 0 ? (
-                <p className="mt-3 text-sm text-muted-foreground">No interviews scheduled.</p>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {interviews.map((iv) => (
-                    <div key={iv.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
-                      <div>
-                        <p className="font-medium">{iv.interviewer}</p>
-                        <p className="text-muted-foreground flex items-center gap-1">
-                          <CalendarDays className="h-3 w-3" /> {formatDate(iv.date)} {iv.time}
-                        </p>
-                      </div>
-                      <InterviewStatusBadge status={iv.status} />
+              <HiringStage
+                number={4}
+                title="Interviews"
+                status={interviews.length === 1 ? interviews[0].status : interviews.length ? `${interviews.length} interviews` : "None scheduled"}
+                action={interviews.length || activeApplications.length > 1 ? "Interview details" : activeApplications.length ? "Schedule interview" : undefined}
+                onAction={!interviews.length && activeApplications.length === 1 ? () => setInterviewAppId(activeApplications[0].id) : undefined}
+              >
+                {activeApplications.map((app) => (
+                  <Button key={app.id} size="sm" variant="outline" className="mr-2 max-w-full" onClick={() => setInterviewAppId(app.id)}>
+                    <span className="truncate">Schedule interview{activeApplications.length > 1 && ` · ${app.job.title}`}</span>
+                  </Button>
+                ))}
+                {interviews.map((iv) => (
+                  <div key={iv.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
+                    <div>
+                      <p className="font-medium">{iv.interviewer}</p>
+                      <p className="text-muted-foreground flex items-center gap-1">
+                        <CalendarDays className="h-3 w-3" /> {formatDate(iv.date)} {iv.time}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    <InterviewStatusBadge status={iv.status} />
+                  </div>
+                ))}
+              </HiringStage>
 
-            <div id="stage-5" className="rounded-xl border bg-card p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-primary text-primary-foreground">Stage 5</Badge>
-                  <h2 className="font-semibold text-sm">Joining Letter</h2>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => setOfferOpen(true)}>
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Generate
+              <HiringStage
+                number={5}
+                title="Joining letter"
+                status={candidate.offerLetters[0]?.status || "Not generated"}
+                action={candidate.offerLetters.length ? "Letter details" : "Generate letter"}
+                onAction={candidate.offerLetters.length ? undefined : () => setOfferOpen(true)}
+              >
+                <Button variant="outline" size="sm" onClick={() => setOfferOpen(true)}>
+                  <Plus className="mr-1 h-3.5 w-3.5" /> Generate letter
                 </Button>
-              </div>
-              {candidate.offerLetters.length === 0 ? (
-                <p className="mt-3 text-sm text-muted-foreground">No joining letter generated yet.</p>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {candidate.offerLetters.map((ol) => (
-                    <div key={ol.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
-                      <div>
-                        <p className="font-medium">{ol.designation}</p>
-                        <p className="text-muted-foreground">Joining: {formatDate(ol.joiningDate)} · {ol.status}</p>
-                      </div>
-                      <Button asChild size="sm" variant="outline">
-                        <a href={`/print/offer/${ol.id}`} target="_blank" rel="noopener noreferrer">
-                          <Printer className="mr-1 h-3 w-3" /> Print PDF
-                        </a>
-                      </Button>
+                {candidate.offerLetters.map((ol) => (
+                  <div key={ol.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
+                    <div>
+                      <p className="font-medium">{ol.designation}</p>
+                      <p className="text-muted-foreground">Joining: {formatDate(ol.joiningDate)} · {ol.status}</p>
                     </div>
-                  ))}
+                    <Button asChild size="sm" variant="outline">
+                      <a href={`/print/offer/${ol.id}`} target="_blank" rel="noopener noreferrer">
+                        <Printer className="mr-1 h-3 w-3" /> Print PDF
+                      </a>
+                    </Button>
+                  </div>
+                ))}
+              </HiringStage>
+
+              <HiringStage number={6} title="HR manual" status={manualStatus} action={latestAcceptedManual ? "Acknowledgement" : "Manual details"}>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={manualBusy}
+                    onClick={async () => {
+                      setManualBusy(true);
+                      try {
+                        const res = await apiClient.sendHrManual(candidate.id, {
+                          stageAtSend: primaryApp?.stage || candidate.approvalStatus,
+                          sendEmail: false,
+                        });
+                        await navigator.clipboard.writeText(res.manualUrl);
+                        toast.success("Single-use HR Manual link generated & copied");
+                        load();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Could not generate HR Manual link");
+                      } finally {
+                        setManualBusy(false);
+                      }
+                    }}
+                  >
+                    {manualBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
+                    Copy Single-Use Link
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={manualBusy || !candidate.email}
+                    onClick={async () => {
+                      setManualBusy(true);
+                      try {
+                        const res = await apiClient.sendHrManual(candidate.id, {
+                          stageAtSend: primaryApp?.stage || candidate.approvalStatus,
+                          sendEmail: true,
+                        });
+                        if (res.emailSent) toast.success(`HR Manual link emailed to ${candidate.email}`);
+                        else toast.warning(res.emailError || "Link created, but email failed");
+                        load();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Could not send HR Manual link");
+                      } finally {
+                        setManualBusy(false);
+                      }
+                    }}
+                  >
+                    <Send className="mr-1.5 h-3.5 w-3.5" /> Email HR Manual
+                  </Button>
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* STAGE 6: HR Policy Manual Single-Use Acknowledgement */}
-          <div id="stage-6" className="rounded-xl border bg-card p-5 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-primary text-primary-foreground">Stage 6</Badge>
-                <h2 className="font-semibold flex items-center gap-1.5">
-                  <BookOpenCheck className="h-4 w-4 text-primary" /> HR Policy Manual Acknowledgement
-                </h2>
-                {latestAcceptedManual && (
-                  <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Accepted</Badge>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={manualBusy}
-                  onClick={async () => {
-                    setManualBusy(true);
-                    try {
-                      const res = await apiClient.sendHrManual(candidate.id, {
-                        stageAtSend: primaryApp?.stage || candidate.approvalStatus,
-                        sendEmail: false,
-                      });
-                      await navigator.clipboard.writeText(res.manualUrl);
-                      toast.success("Single-use HR Manual link generated & copied");
-                      load();
-                    } catch (err) {
-                      toast.error(err instanceof Error ? err.message : "Could not generate HR Manual link");
-                    } finally {
-                      setManualBusy(false);
-                    }
-                  }}
-                >
-                  {manualBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
-                  Copy Single-Use Link
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={manualBusy || !candidate.email}
-                  onClick={async () => {
-                    setManualBusy(true);
-                    try {
-                      const res = await apiClient.sendHrManual(candidate.id, {
-                        stageAtSend: primaryApp?.stage || candidate.approvalStatus,
-                        sendEmail: true,
-                      });
-                      if (res.emailSent) toast.success(`HR Manual link emailed to ${candidate.email}`);
-                      else toast.warning(res.emailError || "Link created, but email failed");
-                      load();
-                    } catch (err) {
-                      toast.error(err instanceof Error ? err.message : "Could not send HR Manual link");
-                    } finally {
-                      setManualBusy(false);
-                    }
-                  }}
-                >
-                  <Send className="mr-1.5 h-3.5 w-3.5" /> Email HR Manual
-                </Button>
-              </div>
-            </div>
-
-            {manualAcks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Upload your HR Manual PDF once in <strong>Settings &amp; Channels → Branding &amp; HR Manual</strong>, then email or copy a single-use read &amp; agree link here.
-              </p>
-            ) : (
-              <div className="space-y-2">
                 {manualAcks.map((m) => (
                   <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
                     {m.status === "Accepted" ? (
@@ -1203,7 +1078,7 @@ export function CandidateDetailView({
                       <>
                         <div>
                           <span className="font-medium">Pending acknowledgement</span>
-                          <span className="ml-2 text-muted-foreground">Stage: {m.stageAtSend} · Sent {formatDateTime(m.createdAt)}</span>
+                          <span className="ml-2 text-muted-foreground">Stage: {m.stageAtSend} · Created {formatDateTime(m.createdAt)}</span>
                         </div>
                         <Button
                           size="sm"
@@ -1220,38 +1095,54 @@ export function CandidateDetailView({
                     )}
                   </div>
                 ))}
-              </div>
-            )}
-          </div>
+              </HiringStage>
+            </ol>
+          </section>
 
-          {/* Email Activity */}
-          <div className="rounded-xl border bg-card p-5 shadow-sm">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Email Activity ({candidate.emailLogs.length})
-            </h2>
-            {candidate.emailLogs.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">No emails logged yet.</p>
-            ) : (
-              <div className="mt-3 max-h-48 space-y-2 overflow-y-auto pr-1 thin-scrollbar">
-                {candidate.emailLogs.map((log) => (
-                  <div key={log.id} className="rounded-lg border p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium truncate">{log.subject}</span>
-                      <Badge variant={log.status === "FAILED" ? "destructive" : "outline"} className="text-[10px]">
-                        {log.status}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-muted-foreground">
-                      {log.direction} · {formatDateTime(log.createdAt)}
-                    </p>
+          <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5" aria-labelledby="candidate-activity">
+            <h2 id="candidate-activity" className="mb-3 font-semibold">Activity</h2>
+            <Tabs defaultValue={candidate.emailLogs.length ? "emails" : "notes"}>
+              <TabsList className="tabs" aria-label="Candidate activity">
+                <TabsTrigger value="notes">Notes</TabsTrigger>
+                <TabsTrigger value="emails">Emails ({candidate.emailLogs.length})</TabsTrigger>
+              </TabsList>
+              <TabsContent value="notes">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{candidate.notes || "No notes."}</p>
+              </TabsContent>
+              <TabsContent value="emails">
+                {candidate.emailLogs.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted-foreground">No emails logged yet.</p>
+                ) : (
+                  <div className="divide-y">
+                    {(allEmails ? candidate.emailLogs : candidate.emailLogs.slice(0, 3)).map((log) => (
+                      <div key={log.id} className="py-2.5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{log.subject}</span>
+                          <Badge variant={log.status === "FAILED" ? "destructive" : "outline"} className="text-[10px]">
+                            {log.status}
+                          </Badge>
+                        </div>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {log.direction} · {formatDateTime(log.createdAt)}
+                        </p>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                )}
+                {candidate.emailLogs.length > 3 && (
+                  <Button variant="ghost" size="sm" aria-expanded={allEmails} onClick={() => setAllEmails(!allEmails)}>
+                    {allEmails ? "Show fewer" : `View all ${candidate.emailLogs.length} emails`}
+                  </Button>
+                )}
+              </TabsContent>
+            </Tabs>
+          </section>
         </div>
       </div>
 
+      {interviewAppId && (
+        <InterviewFormDialog open onOpenChange={(open) => !open && setInterviewAppId(null)} presetApplicationId={interviewAppId} onSaved={load} />
+      )}
       <CandidateFormDialog open={editOpen} onOpenChange={setEditOpen} candidate={candidate} onSaved={load} />
       <AddApplicationDialog open={addJobOpen} onOpenChange={setAddJobOpen} defaultCandidateId={candidate.id} onCreated={load} />
       <ApproveAndSendDialog

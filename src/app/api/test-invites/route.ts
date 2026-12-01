@@ -20,7 +20,11 @@ export async function POST(req: Request) {
       db.aptitudeTest.findUnique({ where: { id: testId } }),
     ]);
     if (!candidate) throw new ApiError(404, "Candidate not found");
-    if (!test) throw new ApiError(404, "Aptitude test not found");
+    if (!test?.active || test.purpose !== "APTITUDE_TEST") throw new ApiError(404, "Aptitude test not found");
+
+    if (applicationId && !await db.application.count({ where: { id: applicationId, candidateId } })) {
+      throw new ApiError(400, "Application must belong to this candidate");
+    }
 
     const token = randomUUID().replace(/-/g, "").slice(0, 18);
     const submission = await db.testSubmission.create({

@@ -18,7 +18,7 @@ RUN if [ "$DATABASE_PROVIDER" = "postgresql" ]; then \
     fi
 RUN bunx prisma generate
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN bun run build
+RUN bun --bun run build
 
 FROM oven/bun:1.2 AS runner
 WORKDIR /app

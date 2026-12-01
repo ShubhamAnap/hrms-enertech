@@ -32,7 +32,7 @@ model StoredFile {
 
 model WorkspaceSetting {
   id                  String   @id @default("default")
-  companyName         String   @default("Enertech")
+  companyName         String   @default("EnerTech UPS Pvt. Ltd.")
   tagline             String   @default("Recruitment & HR Operating System")
   website             String   @default("enertechups.com")
   hrEmail             String   @default("hr@enertechups.com")
@@ -47,7 +47,7 @@ model WorkspaceSetting {
   websiteSenderEmail  String   @default("sales@enertechups.com")
   vacancyNotifyTo     String   @default("")
   vacancyNotifyCc     String   @default("")
-  webhookSecret       String   @default("enertech-hr-webhook-2026")
+  webhookSecret       String   @default(uuid())
   googleClientId      String   @default("")
   googleClientSecret  String   @default("")
   googleRedirectUri   String   @default("")
@@ -208,6 +208,8 @@ model HrManualAck {
 model AptitudeTest {
   id              String           @id @default(cuid())
   title           String
+  purpose         String           @default("APTITUDE_TEST")
+  showScore       Boolean          @default(false)
   roleTag         String           @default("")
   description     String           @default("")
   durationMinutes Int              @default(30)
@@ -245,6 +247,7 @@ model TestSubmission {
   mode              String            @default("EMAIL") // EMAIL | WALKIN
   title             String            @default("Assessment Submission")
   externalResumeUrl String            @default("")
+  deadlineAt        DateTime?
   status            String            @default("Pending") // Pending | Submitted | Reviewed
   score             Int               @default(0)
   maxScore          Int               @default(0)

@@ -1,6 +1,7 @@
 /**
  * Enertech HR & Recruitment OS — Initial Data Seeder
  */
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { DEFAULT_EMAIL_TEMPLATES } from "./templates";
@@ -15,22 +16,23 @@ export type SeedResult = { seeded: boolean; reason?: string };
 
 export async function ensureSystemDefaults() {
   await db.workspaceSetting.upsert({
-    where: { id: "default" },
-    update: {},
-    create: {
-      id: "default",
-      companyName: "Enertech",
-      tagline: "Recruitment & Talent Operating System",
-      website: "enertechups.com",
-      hrEmail: "hr@enertechups.com",
-      recruitmentEmail: "recruitment@enertechups.com",
-      websiteSenderEmail: "sales@enertechups.com",
-      address: "Enertech UPS Systems, Pune, Maharashtra, India",
-      signatoryName: "HR Department",
-      signatoryTitle: "Head - Human Resources",
-      webhookSecret: "enertech-hr-webhook-2026",
-    },
-  });
+      where: { id: "default" }, update: {},
+      create: {
+        id: "default",
+        companyName: "EnerTech UPS Pvt. Ltd.",
+        tagline: "Recruitment & Talent Operating System",
+        website: "enertechups.com",
+        hrEmail: "hr@enertechups.com",
+        recruitmentEmail: "recruitment@enertechups.com",
+        websiteSenderEmail: "sales@enertechups.com",
+        address: "EnerTech UPS Pvt. Ltd., Pune, Maharashtra, India",
+        signatoryName: "HR Department",
+        signatoryTitle: "Head - Human Resources",
+        webhookSecret: randomBytes(32).toString("hex"),
+      },
+    });
+  await db.workspaceSetting.updateMany({ where: { id: "default", companyName: "Enertech" }, data: { companyName: "EnerTech UPS Pvt. Ltd." } });
+  await db.workspaceSetting.updateMany({ where: { id: "default", webhookSecret: "enertech-hr-webhook-2026" }, data: { webhookSecret: randomBytes(32).toString("hex") } });
 
   for (const tpl of DEFAULT_EMAIL_TEMPLATES) {
     await db.emailTemplate.upsert({

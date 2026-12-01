@@ -58,34 +58,40 @@ export function ApproveAndSendDialog({
         setGoogleForms(activeGfs);
         setBuiltinTests(activeTs);
 
-        const firstIntro = activeGfs.find((g) => g.purpose === "INFO_FORM");
-        setSelectedIntroId(firstIntro ? firstIntro.id : "__BUILTIN_EUPL__");
+        const firstIntro = ts.find((t) => t.active && t.purpose === "INFO_FORM");
+        const legacyIntro = activeGfs.find((g) => g.purpose === "INFO_FORM");
+        setSelectedIntroId(firstIntro ? `bi:${firstIntro.id}` : legacyIntro?.id || "__BUILTIN_EUPL__");
 
         const firstTestGf = activeGfs.find((g) => g.purpose === "APTITUDE_TEST");
+        const firstBuiltinTest = activeTs.find((t) => t.purpose !== "INFO_FORM");
         if (firstTestGf) {
           setSelectedTestChoice(`gf:${firstTestGf.id}`);
-        } else if (activeTs[0]) {
-          setSelectedTestChoice(`bi:${activeTs[0].id}`);
+        } else if (firstBuiltinTest) {
+          setSelectedTestChoice(`bi:${firstBuiltinTest.id}`);
         }
       })
       .catch(() => {});
   }, [open, defaultFormType, candidate.email]);
 
   const introForms = googleForms.filter((g) => g.purpose === "INFO_FORM");
+  const builtinIntroForms = builtinTests.filter((t) => t.purpose === "INFO_FORM");
   const testGoogleForms = googleForms.filter((g) => g.purpose === "APTITUDE_TEST");
+  const builtinAptitudeTests = builtinTests.filter((t) => t.purpose !== "INFO_FORM");
 
   useEffect(() => {
     if (!open) return;
     if (formType === "INTRO") {
-      const gf = introForms.find((g) => g.id === selectedIntroId);
-      setEmailSubject(`Enertech Recruitment — Please Complete Your ${gf?.name || "Intro + PDF Resume Form"}`);
+      const selectedIntro = selectedIntroId.startsWith("bi:")
+        ? builtinIntroForms.find((t) => t.id === selectedIntroId.slice(3))?.title
+        : introForms.find((g) => g.id === selectedIntroId)?.name;
+      setEmailSubject(`Enertech Recruitment — Please Complete Your ${selectedIntro || "Intro Form"}`);
       setEmailBody(
         `Dear ${candidate.name},\n\nYour application has been approved by Enertech HR. Please complete the Intro & PDF Resume Upload form using the link below:\n\n{{form_link}}\n\nWarm regards,\nEnertech HR Department\nenertechups.com`
       );
     } else {
       const testLabel = selectedTestChoice.startsWith("gf:")
         ? testGoogleForms.find((g) => g.id === selectedTestChoice.slice(3))?.name
-        : builtinTests.find((t) => t.id === selectedTestChoice.slice(3))?.title;
+        : builtinAptitudeTests.find((t) => t.id === selectedTestChoice.slice(3))?.title;
       setEmailSubject(`Enertech Aptitude Assessment — ${testLabel || "Role Test"}`);
       setEmailBody(
         `Dear ${candidate.name},\n\nYou have been approved for the ${testLabel || "Aptitude Assessment"} at Enertech.\n\nPlease complete your test using the link below:\n\n{{test_link}}\n\nBest wishes,\nEnertech HR Department\nenertechups.com`
@@ -103,13 +109,14 @@ export function ApproveAndSendDialog({
     setBusy(true);
     try {
       const isBuiltIn = formType === "TEST" && selectedTestChoice.startsWith("bi:");
+      const isBuiltInIntro = formType === "INTRO" && selectedIntroId.startsWith("bi:");
       const gfId =
         formType === "INTRO"
-          ? selectedIntroId || undefined
+          ? selectedIntroId && !selectedIntroId.startsWith("bi:") ? selectedIntroId : undefined
           : selectedTestChoice.startsWith("gf:")
             ? selectedTestChoice.slice(3)
             : undefined;
-      const testId = isBuiltIn ? selectedTestChoice.slice(3) : undefined;
+      const testId = isBuiltIn ? selectedTestChoice.slice(3) : isBuiltInIntro ? selectedIntroId.slice(3) : undefined;
 
       const res = await apiClient.approveCandidate(candidate.id, {
         formType,
@@ -202,6 +209,7 @@ export function ApproveAndSendDialog({
                     <SelectTrigger><SelectValue placeholder="Built-in Enertech Form (EUPL/HR/FR/01)" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__BUILTIN_EUPL__">[Built-in] Enertech Candidate Info Form (EUPL/HR/FR/01)</SelectItem>
+                      {builtinIntroForms.map((form) => <SelectItem key={`intro:${form.id}`} value={`bi:${form.id}`}>{form.title}</SelectItem>)}
                       {introForms.map((g) => (
                         <SelectItem key={g.id} value={g.id}>[Google Form] {g.name}</SelectItem>
                       ))}
@@ -219,7 +227,7 @@ export function ApproveAndSendDialog({
                           [Google Form] {g.name}
                         </SelectItem>
                       ))}
-                      {builtinTests.map((t) => (
+                      {builtinAptitudeTests.map((t) => (
                         <SelectItem key={`bi:${t.id}`} value={`bi:${t.id}`}>
                           [Built-in] {t.title}
                         </SelectItem>

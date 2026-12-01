@@ -81,8 +81,8 @@ export type Candidate = {
   appliedPosition?: string;
   source: string;
   approvalStatus: "Pending" | "Approved" | "Rejected";
-  introStatus: "Pending" | "Approved & Sent" | "Submitted";
-  testStatus: "Pending" | "Approved & Sent" | "Submitted";
+  introStatus: "Pending" | "Link ready" | "Approved & Sent" | "Submitted";
+  testStatus: "Pending" | "Link ready" | "Approved & Sent" | "Submitted";
   assignedTestName: string;
   approvedAt: string | null;
   infoFormSubmittedAt: string | null;
@@ -148,7 +148,7 @@ export type TestQuestion = {
   testId: string;
   orderIndex: number;
   question: string;
-  type: "MCQ" | "TEXT";
+  type: string;
   optionsJson: string;
   correctOption: string;
   marks: number;
@@ -157,6 +157,8 @@ export type TestQuestion = {
 export type AptitudeTest = {
   id: string;
   title: string;
+  purpose?: "INFO_FORM" | "APTITUDE_TEST";
+  showScore?: boolean;
   roleTag: string;
   description: string;
   durationMinutes: number;
@@ -172,7 +174,7 @@ export type TestAnswer = {
   submissionId: string;
   questionId: string | null;
   questionText: string;
-  questionType: "MCQ" | "TEXT";
+  questionType: string;
   answerText: string;
   correctOption: string;
   isCorrect: boolean | null;
@@ -520,23 +522,27 @@ export const apiClient = {
   listTests: () => api<AptitudeTest[]>("/api/tests"),
   createTest: (data: {
     title: string;
+    purpose?: "INFO_FORM" | "APTITUDE_TEST";
+    showScore?: boolean;
     roleTag?: string;
     description?: string;
     durationMinutes?: number;
     passingPercent?: number;
     active?: boolean;
-    questions: { question: string; type: "MCQ" | "TEXT"; options?: string[]; correctOption?: string; marks?: number }[];
+    questions: { question: string; type: string; options?: unknown[]; correctOption?: string; marks?: number }[];
   }) => api<AptitudeTest>("/api/tests", { method: "POST", body: JSON.stringify(data) }),
   updateTest: (
     id: string,
     data: {
       title?: string;
+      purpose?: "INFO_FORM" | "APTITUDE_TEST";
+      showScore?: boolean;
       roleTag?: string;
       description?: string;
       durationMinutes?: number;
       passingPercent?: number;
       active?: boolean;
-      questions?: { question: string; type: "MCQ" | "TEXT"; options?: string[]; correctOption?: string; marks?: number }[];
+      questions?: { question: string; type: string; options?: unknown[]; correctOption?: string; marks?: number }[];
     }
   ) => api<AptitudeTest>(`/api/tests/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteTest: (id: string) => api<{ ok: boolean }>(`/api/tests/${id}`, { method: "DELETE" }),

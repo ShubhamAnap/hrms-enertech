@@ -15,7 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { apiClient, TestSubmission } from "@/lib/client";
+import { apiClient, TestSubmission, WorkspaceSetting } from "@/lib/client";
+import { displayCompanyName } from "@/lib/constants";
 import { formatDateTime } from "@/components/shared";
 import { EmailComposerDialog } from "@/components/email-composer-dialog";
 import { EuplDossierView } from "@/components/eupl-dossier";
@@ -34,6 +35,7 @@ export function SubmissionDetailDialog({
   onUpdated?: () => void;
 }) {
   const [sub, setSub] = useState<TestSubmission | null>(null);
+  const [company, setCompany] = useState<WorkspaceSetting | null>(null);
   const [loading, setLoading] = useState(false);
   const [scores, setScores] = useState<Record<string, number>>({});
   const [remarks, setRemarks] = useState("");
@@ -43,10 +45,10 @@ export function SubmissionDetailDialog({
   useEffect(() => {
     if (!open || !submissionId) return;
     setLoading(true);
-    apiClient
-      .getSubmission(submissionId)
-      .then((s) => {
+    Promise.all([apiClient.getSubmission(submissionId), apiClient.getSettings().catch(() => null)])
+      .then(([s, ws]) => {
         setSub(s);
+        setCompany(ws);
         setRemarks(s.hrRemarks || "");
         const map: Record<string, number> = {};
         for (const a of s.answers || []) map[a.id] = a.marksAwarded;
@@ -82,9 +84,16 @@ export function SubmissionDetailDialog({
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl thin-scrollbar">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <img src="/api/settings/logo" alt="EnerTech" className="h-8 w-auto max-w-[140px] object-contain" />
-                {sub?.title || "Enertech Form Output"}
+              <span className="flex items-center gap-3 min-w-0">
+                <img src="/api/settings/logo" alt="EnerTech" className="h-9 w-auto max-w-[150px] shrink-0 object-contain" />
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    {displayCompanyName(company?.companyName)}
+                  </span>
+                  <span className="block truncate text-base font-bold">
+                    {sub?.title || "Form Submission"}
+                  </span>
+                </span>
               </span>
               {sub && (
                 <div className="flex items-center gap-2">
@@ -139,10 +148,12 @@ export function SubmissionDetailDialog({
                   <p className="text-xs text-muted-foreground">{isIntro ? "Status" : "Score & Result"}</p>
                   {isIntro ? (
                     <Badge className="mt-1 bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Submitted</Badge>
-                  ) : (
+                  ) : sub.maxScore > 0 ? (
                     <p className="font-bold">
                       {sub.score} / {sub.maxScore} ({sub.percentage}%)
                     </p>
+                  ) : (
+                    <Badge variant="outline" className="mt-1 bg-white">Submitted · HR review</Badge>
                   )}
                 </div>
               </div>
@@ -207,19 +218,23 @@ export function SubmissionDetailDialog({
                             )}
                           </td>
                           <td className="px-4 py-3 align-top text-right">
-                            <div className="inline-flex items-center gap-1">
-                              {a.isCorrect === true && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
-                              {a.isCorrect === false && <XCircle className="h-3.5 w-3.5 text-red-500" />}
-                              <Input
-                                type="number"
-                                min={0}
-                                max={a.maxMarks}
-                                value={scores[a.id] ?? 0}
-                                onChange={(e) => setScores((p) => ({ ...p, [a.id]: Number(e.target.value) || 0 }))}
-                                className="h-7 w-14 text-center text-xs"
-                              />
-                              <span className="text-xs text-muted-foreground">/{a.maxMarks}</span>
-                            </div>
+                            {a.maxMarks > 0 ? (
+                              <div className="inline-flex items-center gap-1">
+                                {a.isCorrect === true && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+                                {a.isCorrect === false && <XCircle className="h-3.5 w-3.5 text-red-500" />}
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={a.maxMarks}
+                                  value={scores[a.id] ?? 0}
+                                  onChange={(e) => setScores((p) => ({ ...p, [a.id]: Number(e.target.value) || 0 }))}
+                                  className="h-7 w-14 text-center text-xs"
+                                />
+                                <span className="text-xs text-muted-foreground">/{a.maxMarks}</span>
+                              </div>
+                            ) : (
+                              <Badge variant="outline" className="text-xs font-normal">Review</Badge>
+                            )}
                           </td>
                         </tr>
                       ))}

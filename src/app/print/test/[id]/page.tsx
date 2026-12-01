@@ -6,6 +6,8 @@ import { Eye, EyeOff, Loader2, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AptitudeTest, WorkspaceSetting, apiClient } from "@/lib/client";
+import type { TestField } from "@/lib/test-fields";
+import { displayCompanyName } from "@/lib/constants";
 
 export default function PrintTestPaperPage() {
   const params = useParams<{ id: string }>();
@@ -55,7 +57,7 @@ export default function PrintTestPaperPage() {
     <div className="min-h-screen bg-slate-100 py-8 px-4">
       <div className="no-print mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {company?.companyName || "Enertech"} — Printable Department Question Paper
+          {displayCompanyName(company?.companyName)} — Printable Department Question Paper
         </p>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setShowKey((v) => !v)}>
@@ -73,7 +75,7 @@ export default function PrintTestPaperPage() {
           <div className="flex items-center gap-3">
             <img src="/api/settings/logo" alt="EnerTech" className="h-12 w-auto max-w-[200px] object-contain" />
             <div>
-              <h1 className="text-lg font-bold text-[#0A2463]">{company?.companyName || "Enertech"}</h1>
+              <h1 className="text-lg font-bold text-[#0A2463]">{displayCompanyName(company?.companyName)}</h1>
               <p className="text-xs text-slate-500">{test.roleTag ? `Department / Role: ${test.roleTag}` : "Technical & Aptitude Assessment"}</p>
             </div>
           </div>
@@ -104,7 +106,13 @@ export default function PrintTestPaperPage() {
                     {q.marks} {q.marks === 1 ? "Mark" : "Marks"}
                   </Badge>
                 </div>
-                {q.type === "MCQ" ? (
+                {q.type === "FIELDS" ? (JSON.parse(q.optionsJson) as TestField[]).map((field) => (
+                  <div key={field.id} className="ml-4 space-y-1 text-xs">
+                    <p>{field.label}{field.required && " *"}</p>
+                    {field.options?.length ? field.options.map((choice) => <span key={choice} className="mr-4">□ {choice}</span>) : <div className="h-8 border-b border-dashed" />}
+                    {showKey && field.correctAnswer && <p>Answer key: {field.correctAnswer}</p>}
+                  </div>
+                )) : q.type === "MCQ" ? (
                   <div className="grid grid-cols-2 gap-1.5 pl-4 text-xs">
                     {opts.map((opt, oi) => (
                       <div key={oi} className="flex items-center gap-1.5">

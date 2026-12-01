@@ -465,7 +465,14 @@ export async function fetchAndStoreResumeFromUrl(resumeUrl: string, website = "e
   }
 }
 
-export async function syncInboxFromGmail(maxMessages = 20): Promise<{
+let activeSync: ReturnType<typeof receiveInbox> | undefined;
+
+export function syncInboxFromGmail(maxMessages = 20) {
+  activeSync ??= receiveInbox(maxMessages).finally(() => { activeSync = undefined; });
+  return activeSync;
+}
+
+async function receiveInbox(maxMessages: number): Promise<{
   scanned: number;
   imported: number;
   accountEmail: string;
@@ -483,16 +490,20 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
     ? `(from:${websiteSender} OR has:attachment) newer_than:30d`
     : `(has:attachment OR resume OR CV OR application) newer_than:30d`;
 
-  const listRes = await fetch(
-    `${GMAIL_API}/messages?maxResults=${maxMessages}&q=${encodeURIComponent(queryStr)}`,
-    { headers: { Authorization: `Bearer ${account.accessToken}` } }
-  );
-  const listData = await listRes.json();
-  if (!listRes.ok) {
-    throw new Error(listData.error?.message || "Failed to list Gmail messages");
-  }
+  const messages: { id: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({ maxResults: String(maxMessages), q: queryStr });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(GMAIL_API + "/messages?" + params, {
+      headers: { Authorization: "Bearer " + account.accessToken },
+    });
+    const page = await res.json();
+    if (!res.ok) throw new Error(page.error?.message || "Failed to list Gmail messages");
+    messages.push(...(page.messages ?? []));
+    pageToken = page.nextPageToken;
+  } while (pageToken);
 
-  const messages: { id: string }[] = listData.messages || [];
   const openJobs = await db.job.findMany({ where: { status: "Open" } });
   let imported = 0;
 
@@ -503,7 +514,8 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
     const msgRes = await fetch(`${GMAIL_API}/messages/${msg.id}?format=full`, {
       headers: { Authorization: `Bearer ${account.accessToken}` },
     });
-    if (!msgRes.ok) continue;
+    if (msgRes.status === 404) continue;
+    if (!msgRes.ok) throw new Error("Could not read Gmail message (" + msgRes.status + ")");
     const msgData = await msgRes.json();
     const headers: { name: string; value: string }[] = msgData.payload?.headers || [];
     const getHeader = (n: string) =>
@@ -545,7 +557,8 @@ export async function syncInboxFromGmail(maxMessages = 20): Promise<{
         `${GMAIL_API}/messages/${msg.id}/attachments/${resumePart.body.attachmentId}`,
         { headers: { Authorization: `Bearer ${account.accessToken}` } }
       );
-      if (attRes.ok) {
+      if (!attRes.ok) throw new Error("Could not receive Gmail attachment (" + attRes.status + ")");
+      {
         const attJson = await attRes.json();
         if (attJson.data) {
           const b64 = String(attJson.data).replace(/-/g, "+").replace(/_/g, "/");

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { ExternalLink, Loader2, Printer } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, Printer, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiClient, TestSubmission, WorkspaceSetting } from "@/lib/client";
+import { displayCompanyName } from "@/lib/constants";
 import { formatDateTime } from "@/components/shared";
 import { EuplDossierView } from "@/components/eupl-dossier";
 import { AnswerValue, SubmissionExtrasSection } from "@/components/submission-answer-view";
@@ -52,7 +53,7 @@ export default function PrintSubmissionPage() {
     <div className="min-h-screen bg-slate-100 py-8 px-4">
       <div className="no-print mx-auto mb-4 flex max-w-4xl items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {company?.companyName || "Enertech"} — {isIntro ? "Candidate Intro Dossier" : "Aptitude Assessment Sheet"}
+          {displayCompanyName(company?.companyName)} — {isIntro ? "Candidate Intro Dossier" : "Aptitude Assessment Sheet"}
         </p>
         <div className="flex gap-2">
           {sub.externalResumeUrl && (
@@ -74,7 +75,7 @@ export default function PrintSubmissionPage() {
           <div className="flex items-center gap-3">
             <img src="/api/settings/logo" alt="EnerTech" className="h-14 w-auto max-w-[220px] object-contain" />
             <div>
-              <h1 className="text-xl font-bold">{company?.companyName || "Enertech"}</h1>
+              <h1 className="text-xl font-bold">{displayCompanyName(company?.companyName)}</h1>
               <p className="text-xs text-slate-600">{company?.address || "Pune, Maharashtra, India"}</p>
               <p className="text-xs text-slate-500">
                 {company?.website || "enertechups.com"} · {company?.hrEmail || "hr@enertechups.com"}
@@ -110,13 +111,15 @@ export default function PrintSubmissionPage() {
             <p className="text-xs text-slate-500">{isIntro ? "Form Status" : "Score & Result"}</p>
             {isIntro ? (
               <Badge variant="outline" className="mt-1 bg-white">Intro Submitted</Badge>
-            ) : (
+            ) : sub.maxScore > 0 ? (
               <p className="font-bold">
                 {sub.score} / {sub.maxScore} ({sub.percentage}%){" "}
                 <Badge variant="outline" className="ml-1 bg-white">
                   {sub.passed ? "PASS" : "REVIEW"}
                 </Badge>
               </p>
+            ) : (
+              <Badge variant="outline" className="mt-1 bg-white">Submitted · HR review</Badge>
             )}
           </div>
         </div>
@@ -163,12 +166,16 @@ export default function PrintSubmissionPage() {
                       <AnswerValue value={a.answerText} />
                       {a.correctOption && (
                         <p className="mt-1 text-xs text-slate-500">
-                          Expected: {a.correctOption} {a.isCorrect !== null && (a.isCorrect ? "✓" : "✗")}
+                          Expected: {a.correctOption}
                         </p>
                       )}
                     </td>
                     <td className="border px-3 py-2 align-top text-right tabular-nums">
-                      {a.marksAwarded} / {a.maxMarks}
+                      <span className="inline-flex items-center justify-end gap-1">
+                        {a.isCorrect === true && <CheckCircle2 aria-label="Correct" className="h-4 w-4 text-emerald-600" />}
+                        {a.isCorrect === false && <XCircle aria-label="Incorrect" className="h-4 w-4 text-red-500" />}
+                        {a.maxMarks > 0 ? `${a.marksAwarded} / ${a.maxMarks}` : "Review"}
+                      </span>
                     </td>
                   </tr>
                 ))}

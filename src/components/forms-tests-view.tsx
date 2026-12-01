@@ -23,11 +23,23 @@ import { ConfirmDialog, EmptyState, ErrorState, PageHeader, TableSkeleton, useLo
 
 type DraftQuestion = {
   question: string;
-  type: "MCQ" | "TEXT";
-  optionsText: string;
-  correctOption: string;
+  fields: { id: string; label: string; type: string; optionsText: string; required: boolean; correctAnswer: string }[];
   marks: number;
 };
+
+const FIELD_TYPES = [
+  ["SHORT_TEXT", "Short answer"], ["LONG_TEXT", "Paragraph"], ["MCQ", "Multiple choice"],
+  ["CHECKBOX", "Checkboxes"], ["DROPDOWN", "Dropdown"], ["DATE", "Date"],
+  ["NUMBER", "Number"], ["EMAIL", "Email"], ["FILE", "File upload"], ["IMAGE", "Image upload"],
+] as const;
+
+function newField(type = "SHORT_TEXT") {
+  return { id: crypto.randomUUID(), label: "Answer", type, optionsText: type === "MCQ" || type === "CHECKBOX" || type === "DROPDOWN" ? "Option 1\nOption 2" : "", required: true, correctAnswer: "" };
+}
+
+function newQuestion(): DraftQuestion {
+  return { question: "", fields: [newField("MCQ")], marks: 1 };
+}
 
 export function FormsTestsView() {
   const [googleForms, setGoogleForms] = useState<GoogleFormConfig[] | null>(null);
@@ -47,10 +59,12 @@ export function FormsTestsView() {
   const [testOpen, setTestOpen] = useState(false);
   const [editingTest, setEditingTest] = useState<AptitudeTest | null>(null);
   const [testTitle, setTestTitle] = useState("");
+  const [testPurpose, setTestPurpose] = useState<"INFO_FORM" | "APTITUDE_TEST">("APTITUDE_TEST");
   const [testRole, setTestRole] = useState("");
   const [testDesc, setTestDesc] = useState("");
   const [testDuration, setTestDuration] = useState("30");
   const [testPassing, setTestPassing] = useState("60");
+  const [testShowScore, setTestShowScore] = useState(false);
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState("");
@@ -136,31 +150,55 @@ export function FormsTestsView() {
   function openNewTest() {
     setEditingTest(null);
     setTestTitle("");
+    setTestPurpose("APTITUDE_TEST");
     setTestRole("");
     setTestDesc("");
     setTestDuration("30");
     setTestPassing("60");
-    setQuestions([
-      { question: "", type: "MCQ", optionsText: "Option A\nOption B\nOption C\nOption D", correctOption: "Option A", marks: 2 },
-    ]);
+    setTestShowScore(false);
+    setQuestions([newQuestion()]);
     setTestOpen(true);
   }
 
   function openEditTest(t: AptitudeTest) {
     setEditingTest(t);
     setTestTitle(t.title);
+    setTestPurpose(t.purpose || "APTITUDE_TEST");
+    setTestShowScore(Boolean(t.showScore));
     setTestRole(t.roleTag);
     setTestDesc(t.description);
     setTestDuration(String(t.durationMinutes));
     setTestPassing(String(t.passingPercent));
     setQuestions(
-      t.questions.map((q) => ({
-        question: q.question,
-        type: q.type,
-        optionsText: (JSON.parse(q.optionsJson || "[]") as string[]).join("\n"),
-        correctOption: q.correctOption,
-        marks: q.marks,
-      }))
+      t.questions.map((q) => {
+        try {
+          const parsed = JSON.parse(q.optionsJson || "[]");
+          if (q.type === "FIELDS" && Array.isArray(parsed)) {
+            return {
+              question: q.question,
+              marks: q.marks,
+              fields: parsed.map((f) => ({
+                ...newField(f.type || "SHORT_TEXT"),
+                ...f,
+                optionsText: Array.isArray(f.options) ? f.options.join("\n") : "",
+              })),
+            };
+          }
+          return {
+            question: q.question,
+            marks: q.marks,
+            fields: [
+              {
+                ...newField(q.type === "MCQ" ? "MCQ" : "LONG_TEXT"),
+                optionsText: Array.isArray(parsed) ? parsed.join("\n") : "",
+                correctAnswer: q.correctOption || "",
+              },
+            ],
+          };
+        } catch {
+          return { question: q.question, marks: q.marks, fields: [newField("LONG_TEXT")] };
+        }
+      })
     );
     setTestOpen(true);
   }
@@ -175,6 +213,8 @@ export function FormsTestsView() {
     try {
       const payload = {
         title: testTitle.trim(),
+        purpose: testPurpose,
+        showScore: testPurpose === "APTITUDE_TEST" && testShowScore,
         roleTag: testRole.trim(),
         description: testDesc.trim(),
         durationMinutes: Number(testDuration) || 30,
@@ -183,9 +223,9 @@ export function FormsTestsView() {
           .filter((q) => q.question.trim())
           .map((q) => ({
             question: q.question.trim(),
-            type: q.type,
-            options: q.type === "MCQ" ? q.optionsText.split("\n").map((s) => s.trim()).filter(Boolean) : [],
-            correctOption: q.type === "MCQ" ? q.correctOption.trim() : "",
+            type: "FIELDS",
+            options: (q.fields || []).map((field) => ({ ...field, options: field.optionsText.split("\n").map((s) => s.trim()).filter(Boolean) })),
+            correctOption: "",
             marks: Math.max(1, Number(q.marks) || 1),
           })),
       };
@@ -209,6 +249,8 @@ export function FormsTestsView() {
     try {
       await apiClient.createTest({
         title: `${t.title} (Copy)`,
+        purpose: t.purpose || "APTITUDE_TEST",
+        showScore: Boolean(t.showScore),
         roleTag: t.roleTag,
         description: t.description,
         durationMinutes: t.durationMinutes,
@@ -217,7 +259,7 @@ export function FormsTestsView() {
         questions: t.questions.map((q) => ({
           question: q.question,
           type: q.type,
-          options: q.type === "MCQ" ? (JSON.parse(q.optionsJson || "[]") as string[]) : [],
+          options: JSON.parse(q.optionsJson || "[]"),
           correctOption: q.correctOption,
           marks: q.marks,
         })),
@@ -237,9 +279,13 @@ export function FormsTestsView() {
     }
     const drafted: DraftQuestion[] = parsed.map((q) => ({
       question: q.question,
-      type: q.type,
-      optionsText: q.options.join("\n"),
-      correctOption: q.correctOption,
+      fields: [
+        {
+          ...newField(q.type === "MCQ" ? "MCQ" : "LONG_TEXT"),
+          optionsText: q.options.join("\n"),
+          correctAnswer: q.correctOption || "",
+        },
+      ],
       marks: q.marks,
     }));
     setQuestions((prev) => (mode === "replace" ? drafted : [...prev.filter((p) => p.question.trim()), ...drafted]));
@@ -258,16 +304,16 @@ export function FormsTestsView() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Forms & Department Question Papers"
-        description="Configure Intro Forms, Google Form links, and department-wise Question Papers directly from the UI."
+        title="Forms & Tests"
+        description="Create reusable candidate forms with branded links, flexible answer fields, and optional test scoring."
       />
 
       {error && <ErrorState message={error} onRetry={load} />}
 
-      <Tabs defaultValue="google-forms">
+      <Tabs defaultValue="builtin-tests">
         <TabsList>
           <TabsTrigger value="google-forms">Google Forms &amp; Links ({googleForms?.length ?? 0})</TabsTrigger>
-          <TabsTrigger value="builtin-tests">Department Question Papers ({tests?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="builtin-tests">Forms &amp; Tests ({tests?.length ?? 0})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="google-forms" className="mt-4 space-y-5">
@@ -434,7 +480,7 @@ export function FormsTestsView() {
               ))}
             </div>
             <Button onClick={openNewTest}>
-              <Plus className="mr-2 h-4 w-4" /> Create Department Question Paper
+              <Plus className="mr-2 h-4 w-4" /> Create Form or Test
             </Button>
           </div>
 
@@ -443,9 +489,9 @@ export function FormsTestsView() {
           ) : filteredTests.length === 0 ? (
             <EmptyState
               icon={<ClipboardCheck className="h-5 w-5" />}
-              title="No department question papers yet"
-              description="Create a question paper for any department (R&D, Service, Production, Sales, Accounts) or import questions from CSV."
-              action={<Button onClick={openNewTest}>Create Department Question Paper</Button>}
+              title="No forms or tests yet"
+              description="Create a reusable branded form or assessment for candidates."
+              action={<Button onClick={openNewTest}>Create Form or Test</Button>}
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
@@ -482,7 +528,7 @@ export function FormsTestsView() {
       <Dialog open={testOpen} onOpenChange={setTestOpen}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl thin-scrollbar">
           <DialogHeader>
-            <DialogTitle>{editingTest ? "Edit Department Question Paper" : "Create Department Question Paper"}</DialogTitle>
+            <DialogTitle>{editingTest ? "Edit Candidate Form or Test" : "Create Candidate Form or Test"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={saveTest} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -490,6 +536,17 @@ export function FormsTestsView() {
                 <Label>Question Paper Title *</Label>
                 <Input required placeholder="e.g. Service Engineer Technical Test" value={testTitle} onChange={(e) => setTestTitle(e.target.value)} />
               </div>
+              <div className="space-y-1.5">
+                <Label>Form type</Label>
+                <Select value={testPurpose} onValueChange={(value) => setTestPurpose(value as "INFO_FORM" | "APTITUDE_TEST")}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="INFO_FORM">Intro form</SelectItem>
+                    <SelectItem value="APTITUDE_TEST">Test</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {testPurpose === "APTITUDE_TEST" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={testShowScore} onChange={(e)=>setTestShowScore(e.target.checked)} />Show the calculated score and correct or incorrect answers to the candidate after submission</label>}
               <div className="space-y-1.5">
                 <Label>Department / Role</Label>
                 <Input placeholder="e.g. R&D, Service, Production, Sales, Accounts" value={testRole} onChange={(e) => setTestRole(e.target.value)} />
@@ -517,28 +574,8 @@ export function FormsTestsView() {
                   <Button type="button" size="sm" variant="secondary" onClick={() => setBulkOpen((v) => !v)}>
                     <Upload className="mr-1.5 h-3.5 w-3.5" /> Bulk Import CSV / Paste
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setQuestions((q) => [
-                        ...q,
-                        { question: "", type: "MCQ", optionsText: "Option A\nOption B\nOption C\nOption D", correctOption: "Option A", marks: 2 },
-                      ])
-                    }
-                  >
-                    + Add MCQ
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setQuestions((q) => [...q, { question: "", type: "TEXT", optionsText: "", correctOption: "", marks: 4 }])
-                    }
-                  >
-                    + Add Text
+                  <Button type="button" size="sm" variant="outline" onClick={() => setQuestions((list) => [...list, newQuestion()])}>
+                    + Add Question
                   </Button>
                 </div>
               </div>
@@ -580,7 +617,7 @@ export function FormsTestsView() {
               {questions.map((q, idx) => (
                 <div key={idx} className="rounded-xl border bg-muted/20 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="outline">Q{idx + 1} · {q.type}</Badge>
+                    <Badge variant="outline">Question {idx + 1} · {q.fields?.length ?? 0} answer field{q.fields?.length === 1 ? "" : "s"}</Badge>
                     <div className="flex items-center gap-2">
                       <Input
                         type="number"
@@ -612,26 +649,22 @@ export function FormsTestsView() {
                       setQuestions((list) => list.map((item, i) => (i === idx ? { ...item, question: val } : item)));
                     }}
                   />
-                  {q.type === "MCQ" && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Textarea
-                        rows={4}
-                        value={q.optionsText}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setQuestions((list) => list.map((item, i) => (i === idx ? { ...item, optionsText: val } : item)));
-                        }}
-                      />
-                      <Input
-                        value={q.correctOption}
-                        placeholder="Exact correct option"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setQuestions((list) => list.map((item, i) => (i === idx ? { ...item, correctOption: val } : item)));
-                        }}
-                      />
-                    </div>
-                  )}
+                  <div className="space-y-2 border-t pt-3">
+                    {(q.fields || []).map((field, fieldIndex) => (
+                      <div key={field.id} className="grid gap-2 rounded-lg border bg-background p-3 sm:grid-cols-2">
+                        <Input aria-label="Answer field label" value={field.label} onChange={(e) => setQuestions((list) => list.map((item, i) => i === idx ? {...item,fields:(item.fields || []).map((f,j)=>j===fieldIndex?{...f,label:e.target.value}:f)}:item))} placeholder="Answer field label" />
+                        <Select value={field.type} onValueChange={(type) => setQuestions((list) => list.map((item, i) => i === idx ? {...item,fields:(item.fields || []).map((f,j)=>j===fieldIndex?{...f,type,correctAnswer:"",optionsText:["MCQ","CHECKBOX","DROPDOWN"].includes(type)?"Option 1\nOption 2":""}:f)}:item))}>
+                          <SelectTrigger><SelectValue placeholder="Choose answer type" /></SelectTrigger>
+                          <SelectContent>{FIELD_TYPES.map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+                        </Select>
+                        {["MCQ","CHECKBOX","DROPDOWN"].includes(field.type) && <Textarea className="sm:col-span-2" rows={3} value={field.optionsText || ""} onChange={(e) => setQuestions((list) => list.map((item, i) => i === idx ? {...item,fields:(item.fields || []).map((f,j)=>j===fieldIndex?{...f,optionsText:e.target.value}:f)}:item))} placeholder="Enter one choice per line" />}
+                        {testPurpose === "APTITUDE_TEST" && ["MCQ","DROPDOWN"].includes(field.type) && <Input className="sm:col-span-2" value={field.correctAnswer || ""} onChange={(e) => setQuestions((list) => list.map((item,i)=>i===idx?{...item,fields:(item.fields || []).map((f,j)=>j===fieldIndex?{...f,correctAnswer:e.target.value}:f)}:item))} placeholder="Correct answer, for score calculation" />}
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={field.required} onChange={(e) => setQuestions((list) => list.map((item,i)=>i===idx?{...item,fields:(item.fields || []).map((f,j)=>j===fieldIndex?{...f,required:e.target.checked}:f)}:item))}/>Required</label>
+                        <Button type="button" variant="ghost" size="sm" disabled={(q.fields || []).length===1} onClick={()=>setQuestions((list)=>list.map((item,i)=>i===idx?{...item,fields:(item.fields || []).filter((_,j)=>j!==fieldIndex)}:item))}>Remove field</Button>
+                      </div>
+                    ))}
+                    <Button type="button" size="sm" variant="outline" onClick={()=>setQuestions((list)=>list.map((item,i)=>i===idx?{...item,fields:[...(item.fields || []),newField()]}:item))}>+ Add answer field</Button>
+                  </div>
                 </div>
               ))}
             </div>

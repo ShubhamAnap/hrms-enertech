@@ -12,7 +12,7 @@ export async function POST(req: Request) {
       req.headers.get("x-webhook-secret") ||
       new URL(req.url).searchParams.get("secret") ||
       "";
-    if (!setting || provided !== setting.webhookSecret) {
+    if (!setting?.webhookSecret.trim() || provided !== setting.webhookSecret) {
       throw new ApiError(401, "Invalid secret");
     }
     const result = await syncInboxFromGmail(20);

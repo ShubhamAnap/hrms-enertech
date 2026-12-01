@@ -4,7 +4,14 @@ export const APP_NAME = "Enertech HR OS";
 export const APP_TAGLINE = "Recruitment & Talent Operating System";
 export const APP_BY = "Enertech HR Department";
 export const APP_COMPANY = "Enertech";
+export const APP_FULL_COMPANY = "EnerTech UPS Pvt. Ltd.";
 export const APP_WEBSITE = "enertechups.com";
+
+export function displayCompanyName(name?: string | null): string {
+  const trimmed = (name || "").trim();
+  if (!trimmed || trimmed.toLowerCase() === "enertech") return APP_FULL_COMPANY;
+  return trimmed;
+}
 export const APP_WEBSITE_URL = "https://enertechups.com";
 export const DEFAULT_HR_EMAIL = "hr@enertechups.com";
 export const DEFAULT_RECRUITMENT_EMAIL = "recruitment@enertechups.com";
@@ -32,7 +39,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 export const APPROVAL_STATUSES = ["Pending", "Approved", "Rejected"] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-export const FORM_STEP_STATUSES = ["Pending", "Approved & Sent", "Submitted"] as const;
+export const FORM_STEP_STATUSES = ["Pending", "Link ready", "Approved & Sent", "Submitted"] as const;
 export type FormStepStatus = (typeof FORM_STEP_STATUSES)[number];
 
 export const CANDIDATE_SOURCES = ["Website Email", "Gmail", "GoogleForm", "Walk-in", "Manual"] as const;
@@ -72,6 +79,7 @@ export const APPROVAL_STATUS_STYLES: Record<string, string> = {
   Pending: "bg-amber-50 text-amber-700 border-amber-200",
   Approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
   "Approved & Sent": "bg-sky-50 text-sky-700 border-sky-200",
+  "Link ready": "bg-violet-50 text-violet-700 border-violet-200",
   Submitted: "bg-emerald-50 text-emerald-700 border-emerald-200",
   Rejected: "bg-red-50 text-red-700 border-red-200",
 };

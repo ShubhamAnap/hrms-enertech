@@ -30,6 +30,63 @@ function normalizeDisplayHref(url: string): string {
   return url;
 }
 
+type CustomFieldEntry = { id?: string; label?: string; type?: string; value?: string };
+
+function CustomFieldList({ fields }: { fields: CustomFieldEntry[] }) {
+  return (
+    <dl className="space-y-1.5">
+      {fields.map((field, index) => {
+        let file: { name?: string; storageKey?: string } | null = null;
+        try {
+          file = JSON.parse(field.value || "");
+        } catch {
+          file = null;
+        }
+        const storageUrl = (field.type === "FILE" || field.type === "IMAGE") && typeof file?.storageKey === "string" && file.storageKey.startsWith("candidate-forms/") ? `/api/resumes?key=${encodeURIComponent(file.storageKey)}` : null;
+        const isImg = field.type === "IMAGE" || (storageUrl ? isImageUrl(file?.storageKey || "") : false);
+        return (
+          <div key={field.id || index} className="grid gap-x-3 gap-y-0.5 sm:grid-cols-[9rem_1fr]">
+            <dt className="text-xs font-medium text-muted-foreground">{field.label || "Answer"}</dt>
+            <dd className="text-sm whitespace-pre-wrap break-words">
+              {storageUrl ? (
+                <div className="space-y-1">
+                  {isImg && (
+                    <a href={storageUrl} target="_blank" rel="noopener noreferrer" className="block">
+                      <img
+                        src={storageUrl}
+                        alt={file?.name || field.label || "Uploaded image"}
+                        className="max-h-32 max-w-[220px] rounded-md border bg-white object-contain p-1"
+                      />
+                    </a>
+                  )}
+                  <a className="inline-flex items-center gap-1 text-xs font-medium text-primary underline" href={storageUrl} target="_blank" rel="noreferrer">
+                    {isImg ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+                    {file?.name || "Open upload"}
+                  </a>
+                </div>
+              ) : (
+                <AnswerValue value={field.value} />
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+function parseCustomFields(text: string): CustomFieldEntry[] | null {
+  try {
+    const fields = JSON.parse(text) as CustomFieldEntry[];
+    if (Array.isArray(fields) && fields.every((field) => field && typeof field === "object" && typeof field.value === "string" && typeof field.label === "string" && typeof field.type === "string")) {
+      return fields;
+    }
+  } catch {
+    // Existing free-text and URL answers continue through the standard renderer.
+  }
+  return null;
+}
+
 /**
  * Renders any submitted form answer cleanly: plain text plus clickable badges
  * and inline previews for PDFs, images, Google Drive uploads, and external links.
@@ -37,6 +94,11 @@ function normalizeDisplayHref(url: string): string {
 export function AnswerValue({ value }: { value?: string | null }) {
   const text = (value || "").trim();
   if (!text) return <span>—</span>;
+
+  const customFields = parseCustomFields(text);
+  if (customFields) {
+    return <CustomFieldList fields={customFields} />;
+  }
 
   const matches = [...text.matchAll(URL_TOKEN_RE)].map((m) => m[0]);
   if (matches.length === 0) {
@@ -113,9 +175,10 @@ export function AnswerValue({ value }: { value?: string | null }) {
 export function SubmissionExtrasSection({ sub }: { sub: TestSubmission }) {
   const answers = sub.answers || [];
   const withLinks = answers.filter((a) => HAS_URL_RE.test(a.answerText || ""));
+  const customFields = answers.filter((a) => a.questionType === "FIELDS");
   const hasRawExternal = sub.source === "GOOGLE_FORM" && answers.length > 0;
 
-  if (withLinks.length === 0 && !hasRawExternal) return null;
+  if (withLinks.length === 0 && customFields.length === 0 && !hasRawExternal) return null;
 
   return (
     <div className="space-y-3 rounded-xl border bg-muted/20 p-3.5">
@@ -134,6 +197,17 @@ export function SubmissionExtrasSection({ sub }: { sub: TestSubmission }) {
           </div>
         </div>
       )}
+
+      {customFields.map((answer) => {
+        const fields = parseCustomFields(answer.answerText);
+        if (!fields) return null;
+        return (
+          <div key={answer.id} className="rounded-lg border bg-background p-3">
+            <p className="mb-2 text-sm font-medium">{answer.questionText}</p>
+            <CustomFieldList fields={fields} />
+          </div>
+        );
+      })}
 
       {hasRawExternal && (
         <details className="group">

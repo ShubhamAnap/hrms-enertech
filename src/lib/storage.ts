@@ -4,11 +4,12 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
 export interface StorageDriver {
   /** Persist bytes and return the storage key. */
-  save(scope: string, filename: string, data: Buffer): Promise<string>;
+  save(scope: string, filename: string, data: Buffer, tx?: Prisma.TransactionClient): Promise<string>;
   /** Read bytes for a storage key. Returns null when not found. */
   read(key: string): Promise<Buffer | null>;
   /** Delete a stored object. Safe to call for missing keys. */
@@ -49,10 +50,10 @@ class DatabaseStorage implements StorageDriver {
     );
   }
 
-  async save(scope: string, filename: string, data: Buffer): Promise<string> {
+  async save(scope: string, filename: string, data: Buffer, tx: Prisma.TransactionClient = db): Promise<string> {
     const safeName = this.sanitize(filename);
     const key = `${scope}/${randomUUID()}-${safeName}`;
-    await db.storedFile.create({
+    await tx.storedFile.create({
       data: {
         key,
         scope,
@@ -76,7 +77,7 @@ class DatabaseStorage implements StorageDriver {
     // Fallback to legacy local filesystem if file existed prior to DB storage migration
     try {
       const abs = path.resolve(this.legacyLocalDir, key);
-      if (!abs.startsWith(path.resolve(this.legacyLocalDir))) return null;
+      if (!abs.startsWith(path.resolve(this.legacyLocalDir) + path.sep)) return null;
       return await fs.readFile(abs);
     } catch {
       return null;
@@ -87,7 +88,7 @@ class DatabaseStorage implements StorageDriver {
     await db.storedFile.deleteMany({ where: { key } }).catch(() => {});
     try {
       const abs = path.resolve(this.legacyLocalDir, key);
-      if (abs.startsWith(path.resolve(this.legacyLocalDir))) {
+      if (abs.startsWith(path.resolve(this.legacyLocalDir) + path.sep)) {
         await fs.unlink(abs);
       }
     } catch {

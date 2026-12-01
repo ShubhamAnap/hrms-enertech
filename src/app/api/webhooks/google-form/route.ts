@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       new URL(req.url).searchParams.get("secret") ||
       "";
 
-    if (!setting || providedSecret !== setting.webhookSecret) {
+    if (!setting?.webhookSecret.trim() || providedSecret !== setting.webhookSecret) {
       throw new ApiError(401, "Invalid webhook secret");
     }
 

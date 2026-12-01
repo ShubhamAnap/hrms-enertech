@@ -12,7 +12,7 @@ function secretKey(): Uint8Array {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("[auth] WARNING: JWT_SECRET is not set in production! Set a strong random JWT_SECRET env var.");
+      throw new Error("JWT_SECRET is required in production");
     }
     return new TextEncoder().encode(DEV_FALLBACK_SECRET);
   }

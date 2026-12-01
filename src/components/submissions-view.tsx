@@ -136,7 +136,7 @@ export function SubmissionsView({ onNavigate }: { onNavigate: (state: NavState) 
                         (() => {
                           const pendingUrl =
                             s.source === "BUILTIN"
-                              ? `${window.location.origin}${s.formType === "INFO_FORM" ? `/form/${s.token}` : `/test/${s.token}`}`
+                              ? `${window.location.origin}${s.formType === "INFO_FORM" && !s.testId ? `/form/${s.token}` : `/test/${s.token}`}`
                               : s.googleForm?.formUrl || "";
                           return pendingUrl ? (
                             <Button
